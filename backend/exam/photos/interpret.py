@@ -161,7 +161,13 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
     elif tier == "ROUTINE":
         headline = f"Refer to ophthalmology — {deviation_type.lower()}"
     elif tier == "REPEAT":
-        headline = "Repeat the photos — the findings are borderline or low confidence"
+        missing = [g.replace("_", " ") for g in engine.quality.insufficient_positions]
+        if missing:
+            headline = f"Add or retake the photos for: {', '.join(missing)} — the gaze comparisons need them"
+            text = (f"{len(missing)} gaze position(s) could not be measured, so comitance, patterns and palsies "
+                    f"cannot be decided. Retake them with the head still and the eyes turned well toward each target.")
+        else:
+            headline = "Repeat the photos — the findings are borderline or low confidence"
     else:
         headline = "No deviation or pattern detected beyond measurement error"
     if suspected and tier in ("URGENT", "ROUTINE"):

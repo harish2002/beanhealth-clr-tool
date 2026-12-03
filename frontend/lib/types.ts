@@ -515,6 +515,154 @@ export interface ExamResult {
   versions:    Record<string, string>;
 }
 
+// ─── Nine-photo examination (POST /exam/photos/analyse) ──────────────────────
+// Head still, eyes move. "right" = the patient looks to THEIR right.
+
+export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left";
+
+export interface NineMeasured extends ExamMeasured { shared?: Record<string, number> }
+
+export interface NinePhotoEye {
+  landmark_centre_px: XY;
+  landmark_radius_px: number;
+  iris_centre_px:     XY | null;
+  iris_radius_px:     number | null;
+  edge_points:        number;
+  edge_residual_px:   number | null;
+  edge_refusal:       string | null;
+  reflex_px:          XY | null;
+  reflex_refusal:     string | null;
+  mm_per_px:          number | null;
+  reflex_nasal_mm:    number | null;
+  reflex_down_mm:     number | null;
+  canthi_px:          [XY, XY];
+  in_orbit_right_mm:  number | null;
+  in_orbit_up_mm:     number | null;
+  fissure_height_mm:  number | null;
+  scleral_show_mm:    number | null;
+  pupil_px:           XY | null;
+  pupil_diameter_mm:  number | null;
+}
+
+export interface NinePhotoObservation {
+  position:       NineGazePosition;
+  status:         "OK" | "REFUSED";
+  refusal:        string | null;
+  refusal_detail: string | null;
+  width_px:       number;
+  height_px:      number;
+  head_pose:      ExamHeadPose | null;
+  roll_deg:       number | null;
+  eyes:           Partial<Record<ExamEye, NinePhotoEye>>;
+  flags:          string[];
+}
+
+export interface NineStepImages {
+  overview: string | null;
+  strip:    string | null;
+  zoom_raw: Partial<Record<ExamEye, string>>;
+  zoom:     Partial<Record<ExamEye, string>>;
+}
+
+export interface NineCell {
+  position:           NineGazePosition;
+  status:             "OK" | "INSUFFICIENT_DATA";
+  reason:             string | null;
+  n_right_mm:         number | null;
+  n_left_mm:          number | null;
+  d_right_mm:         number | null;
+  d_left_mm:          number | null;
+  kappa_mm:           number | null;
+  horizontal_mm:      number | null;
+  vertical_mm:        number | null;
+  horizontal_pd:      NineMeasured | null;   // + = eso, − = exo
+  vertical_pd:        NineMeasured | null;   // + = right hyper
+  error_terms_pd:     Record<string, number>;
+  confidence:         ExamConfidence | null;
+  confidence_reasons: string[];
+}
+
+export interface NineEyeExcursion { right_mm: number; up_mm: number; along_mm: number; degrees: number }
+
+export interface NineGazeExcursion {
+  position:        ExamGaze;
+  status:          "OK" | "NOT_READ";
+  reason:          string | null;
+  eyes:            Partial<Record<ExamEye, NineEyeExcursion>>;
+  head_change_deg: number | null;
+}
+
+export interface NineMuscleAction {
+  muscle: string;
+  name:   string;
+  nerve:  string;
+  gaze:   ExamGaze;
+  yoke:   string;
+  axis:   "horizontal" | "vertical";
+  ratio:  NineMeasured | null;
+  state:  "UNDERACTING" | "OVERACTING" | "NORMAL" | "INCONCLUSIVE" | "NOT_READ";
+  detail: string;
+}
+
+export interface NineSuspectedCause {
+  label:      string;
+  structure:  string;
+  nerve:      string | null;
+  eye:        ExamEye | null;
+  basis:      string[];
+  confidence: ExamConfidence;
+  status:     "SUPPORTED" | "POSSIBLE";
+}
+
+export type NineReferralTier = "URGENT" | "ROUTINE" | "MONITOR" | "REPEAT" | "NORMAL";
+
+export interface NineClassification {
+  headline:           string;
+  deviation_type:     string;
+  deviating_eye:      ExamEye | null;
+  primary_horizontal: NineMeasured | null;
+  primary_vertical:   NineMeasured | null;
+  size_tier:          string | null;
+  comitance:          string;
+  patterns:           string[];
+  suspected:          NineSuspectedCause[];
+  icd10:              string[];
+  referral_tier:      NineReferralTier;
+  referral_text:      string;
+  timeframe:          string;
+  draft_values_used:  string[];
+}
+
+export interface NineEvidence {
+  quantity: string; value: number; error: number; unit: string; confidence: ExamConfidence;
+  threshold: number | null; threshold_id: string | null; margin_sigma: number | null;
+}
+
+export interface NineFinding extends ExamFinding {
+  evidence:   NineEvidence[];
+  features:   { feature: string; params: Record<string, string>; role: string; state: string; detail: string }[];
+  kb_entries: { id: string; value: unknown; review_status: "draft" | "needs_clinician_review" | "approved" }[];
+}
+
+export interface NineEngineResult extends Omit<ExamEngineResult, "findings"> {
+  findings: NineFinding[];
+}
+
+export interface NineGazeResult {
+  photos:               { observation: NinePhotoObservation; images: NineStepImages }[];
+  layout_note:          string | null;
+  fixing_eye:           { eye: ExamEye | null; kappa_mm: number | null; detail: string };
+  cells:                NineCell[];
+  excursions:           NineGazeExcursion[];
+  muscle_actions:       NineMuscleAction[];
+  measurements:         ExamMeasurements;
+  engine:               NineEngineResult;
+  classification:       NineClassification;
+  hirschberg_pd_per_mm: NineMeasured;
+  limitations:          string[];
+  versions:             Record<string, string>;
+}
+
 // ─── UI state ────────────────────────────────────────────────────────────────
 
 export interface AppState {

@@ -181,6 +181,14 @@ class TestLabels:
         cells = measure_photos(obs, pkb)[2]
         assert next(c for c in cells if c.position == "right").status == "INSUFFICIENT_DATA"
 
+    def test_unmoved_eyes_are_not_a_gaze_reading(self, kb, pkb):
+        """Nine copies of a straight-ahead photo: every gaze is missing, so the result asks for retakes."""
+        still = photos(pkb, lambda pos, ux, uy: (0.0, 0.0, 0.0, 0.0))
+        m, fix, cells, exc, actions, engine = run(kb, pkb, still)
+        assert {c.reason for c in cells if c.position != "primary"} == {"gaze_not_reached"}
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert cl.referral_tier == "REPEAT" and "retake" in cl.headline
+
     def test_primary_only_runs(self, kb, pkb):
         obs = {"primary": photos(pkb, left_exo_20)["primary"]}
         m, fix, cells, exc, actions, engine = run(kb, pkb, obs)

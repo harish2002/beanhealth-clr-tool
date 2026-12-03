@@ -43,8 +43,9 @@ and the Parks steps rest on what differs between photos, not on what they
 share. Each cell's own error still carries every term.
 
 Confidence: MODERATE (the KB default Hirschberg ratio is always in use; a
-single photo per gaze); LOW when the photo is small, the head moved, or
-the eyes did not reach the gaze — LOW never refers.
+single photo per gaze); LOW when the photo is small or the head moved — LOW never refers.
+A gaze photo whose eyes did not reach the gaze (or moved the other way) is
+not a reading of that gaze: its cell is INSUFFICIENT_DATA.
 
 Ductions and muscle actions (eyes move, head still — Kang 2022)
 ---------------------------------------------------------------
@@ -182,8 +183,6 @@ def _confidence(o: PhotoObservation, primary: PhotoObservation, kb: PhotoKB) -> 
     change = head_change_deg(o, primary) if o.position != "primary" else 0.0
     if change is not None and change > kb.head_still_deg:
         low.append("head_moved")
-    if "gaze_not_reached" in o.flags:
-        low.append("gaze_not_reached")
     return ("LOW" if low else "MODERATE"), reasons + low
 
 
@@ -193,8 +192,10 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
         reason = "not_uploaded" if o is None else f"photo_refused:{o.refusal}"
         return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason=reason)
     assert o is not None
-    if "gaze_opposite_to_label" in o.flags:
-        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="gaze_opposite_to_label")
+    for flag in ("gaze_opposite_to_label", "gaze_not_reached"):
+        # Eyes that did not move to the gaze measured another position, not this one.
+        if flag in o.flags:
+            return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason=flag)
     if not _ok(primary) or fix.kappa_mm is None:
         return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="primary_not_measured")
     assert primary is not None

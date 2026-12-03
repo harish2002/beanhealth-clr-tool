@@ -129,6 +129,9 @@ export default function LandingPage() {
                 Start screening
                 <ArrowRight />
               </Link>
+              <Link href="/gaze" className="btn-secondary">
+                Nine-gaze photos
+              </Link>
               <Link href="/exam" className="btn-secondary">
                 Gaze examination
               </Link>
@@ -137,8 +140,8 @@ export default function LandingPage() {
               </a>
             </div>
             <p className="mt-3 text-[12.5px] text-ink-400 max-w-xl">
-              Gaze examination: phone on a stand, 9 gaze positions and head tilts, deviation in
-              prism dioptres with a clinician report.
+              Nine-gaze photos: upload the nine gaze photos (or a clinic composite) for deviation in every
+              gaze, eye movements and a referral report. Gaze examination: live, phone on a stand.
             </p>
 
             <div className="mt-10 pt-8 border-t border-ink-100">

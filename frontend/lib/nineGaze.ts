@@ -1,0 +1,129 @@
+/**
+ * BeanHealth CLR — nine-photo examination: display helpers
+ *
+ * Layout, labels and number formatting shared by the upload grid, the
+ * step-by-step results and the printed referral report. No clinical values
+ * live here: every threshold and conversion comes back from the server (KB).
+ */
+
+import type {
+  ExamEye,
+  ExamGaze,
+  NineFinding,
+  NineGazePosition,
+  NineMeasured,
+  NineReferralTier,
+} from "./types";
+
+/**
+ * Grid as the examiner sees the patient (the clinic convention for 9-gaze
+ * montages): the LEFT column is the patient's RIGHT gaze.
+ */
+export const EXAMINER_GRID: ExamGaze[][] = [
+  ["up_right", "up", "up_left"],
+  ["right", "primary", "left"],
+  ["down_right", "down", "down_left"],
+];
+
+export const TILTS: NineGazePosition[] = ["tilt_right", "tilt_left"];
+
+export const POSITION_LABEL: Record<NineGazePosition, string> = {
+  primary:    "Straight ahead",
+  right:      "Looks to their right",
+  left:       "Looks to their left",
+  up:         "Looks up",
+  down:       "Looks down",
+  up_right:   "Up and to their right",
+  up_left:    "Up and to their left",
+  down_right: "Down and to their right",
+  down_left:  "Down and to their left",
+  tilt_right: "Head tilted to right shoulder",
+  tilt_left:  "Head tilted to left shoulder",
+};
+
+/** Arrow showing where the eyes should point in the photo (examiner's view: their right = image left). */
+export const POSITION_ARROW: Record<NineGazePosition, string> = {
+  primary: "●", right: "←", left: "→", up: "↑", down: "↓",
+  up_right: "↖", up_left: "↗", down_right: "↙", down_left: "↘",
+  tilt_right: "⤾", tilt_left: "⤿",
+};
+
+export const EYE_WORD: Record<ExamEye, string> = { R: "Right", L: "Left" };
+
+export const fmt = (v: number | null | undefined, d = 1) =>
+  v === null || v === undefined || Number.isNaN(v) ? "–" : v.toFixed(d);
+
+export const signed = (v: number | null | undefined, d = 2) =>
+  v === null || v === undefined ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
+
+/** "12.3 ± 2.1 PD exo" for a horizontal cell, "4.0 ± 1.8 PD R hyper" for a vertical one. */
+export function pdText(m: NineMeasured | null | undefined, axis: "h" | "v", k = 2): string {
+  if (!m) return "–";
+  const size = `${Math.abs(m.value).toFixed(1)} ± ${m.error.toFixed(1)} PD`;
+  if (Math.abs(m.value) <= k * m.error) return `${size} (within error)`;
+  if (axis === "h") return `${size} ${m.value > 0 ? "eso" : "exo"}`;
+  return `${size} ${m.value > 0 ? "R hyper" : "L hyper"}`;
+}
+
+export function beyond(m: NineMeasured | null | undefined, k = 2): boolean {
+  return !!m && Math.abs(m.value) > k * m.error;
+}
+
+export const REVIEW_LABEL: Record<string, string> = {
+  draft:                  "Draft — needs clinician review",
+  needs_clinician_review: "Needs clinician review",
+  approved:               "Clinician approved",
+};
+
+/** KB entries behind a finding that no clinician has approved yet. */
+export function unapproved(f: NineFinding) {
+  return f.kb_entries.filter((e) => e.review_status !== "approved");
+}
+
+export const TIER_STYLE: Record<NineReferralTier, { label: string; tone: string; dot: string }> = {
+  URGENT:  { label: "URGENT referral",  tone: "bg-red-50 border-red-200 text-red-700",       dot: "bg-red-500" },
+  ROUTINE: { label: "Routine referral", tone: "bg-orange-50 border-orange-200 text-orange-700", dot: "bg-orange-400" },
+  MONITOR: { label: "Monitor",          tone: "bg-amber-50 border-amber-200 text-amber-700",  dot: "bg-amber-400" },
+  REPEAT:  { label: "Repeat the photos", tone: "bg-sky-50 border-sky-200 text-sky-800",       dot: "bg-sky-500" },
+  NORMAL:  { label: "No referral",      tone: "bg-emerald-50 border-emerald-200 text-emerald-700", dot: "bg-emerald-500" },
+};
+
+/** Plain words for refusal / flag / reason codes the server returns. */
+const CODE_TEXT: Record<string, string> = {
+  no_face: "no face found",
+  iris_edge_not_found: "iris edge not traced",
+  iris_size_mismatch: "the irises differ in size (an edge is hidden)",
+  face_found_after_padding: "face touched the photo edge",
+  no_reflex_R: "no light reflex in the right eye",
+  no_reflex_L: "no light reflex in the left eye",
+  small_iris: "iris too small in the photo (LOW confidence)",
+  head_moved: "head moved compared with the straight-ahead photo",
+  gaze_not_reached: "eyes barely moved from straight ahead",
+  gaze_opposite_to_label: "eyes moved the OTHER way — wrong slot or mirrored photo",
+  pupil_not_found_R: "right pupil not separable from the iris",
+  pupil_not_found_L: "left pupil not separable from the iris",
+  not_uploaded: "no photo",
+  primary_not_measured: "the straight-ahead photo could not be measured",
+  no_reflex: "no light reflex in both eyes",
+  kb_default_hirschberg: "default Hirschberg ratio",
+  photo_not_measured: "photo not measured",
+};
+
+export function codeText(code: string | null | undefined): string {
+  if (!code) return "";
+  if (code.startsWith("photo_refused:")) return `photo refused: ${codeText(code.slice(14))}`;
+  return CODE_TEXT[code] ?? code.replace(/_/g, " ");
+}
+
+/** Pretty "R-LR" → "Right lateral rectus". */
+export function muscleName(id: string, name: string): string {
+  const eye = id.startsWith("R-") ? "Right" : "Left";
+  return `${eye} ${name.toLowerCase()}`;
+}
+
+/** Engine reason text, worded for photos (the engine speaks of video frames). */
+export function reasonText(detail: string): string {
+  return detail
+    .replace(/(\w+) gaze has too few valid frames \(\d+\)/g, (_m, g: string) => `${g.replace("_", " ")} gaze: no measured photo`)
+    .replace(/too few valid frames/g, "no measured photo");
+}

@@ -21,6 +21,8 @@ import type {
   ExamReportPatient,
   ExamResult,
   ExamSessionQC,
+  NineGazePosition,
+  NineGazeResult,
   StreamAnalyseResponse,
 } from "./types";
 
@@ -312,6 +314,40 @@ export async function postExamReport(
     return r.data;
   } catch (err) {
     throw examError(err);
+  }
+}
+
+// ─── Nine-photo examination ──────────────────────────────────────────────────
+
+/**
+ * Uploads up to nine gaze photos (+ two head tilts), or one 3 × 3 composite,
+ * and returns every step of the analysis. Photos are processed in memory on
+ * the server and discarded with the request.
+ */
+export async function analyseNineGaze(
+  photos:    Partial<Record<NineGazePosition, File>>,
+  composite: File | null,
+): Promise<NineGazeResult> {
+  const form = new FormData();
+  for (const [pos, file] of Object.entries(photos)) {
+    if (file && !(composite && !pos.startsWith("tilt_"))) form.append(pos, file);
+  }
+  if (composite) form.append("composite", composite);
+  try {
+    const response = await axios.post<NineGazeResult>(`${API_URL}/exam/photos/analyse`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 180_000,
+    });
+    return response.data;
+  } catch (err) {
+    const axiosErr = err as AxiosError<{ detail?: unknown }>;
+    const detail = axiosErr.response?.data?.detail;
+    if (typeof detail === "string") throw new Error(detail);
+    if (axiosErr.code === "ECONNABORTED" || axiosErr.message.toLowerCase().includes("timeout")) {
+      throw new Error("TIMEOUT");
+    }
+    if (axiosErr.response) throw new Error(`SERVER_${axiosErr.response.status}`);
+    throw new Error("NETWORK_ERROR");
   }
 }
 
