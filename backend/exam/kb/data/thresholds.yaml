@@ -3,7 +3,9 @@
 # Every clinical threshold is needs_clinician_review: the published values
 # are defined for distance fixation (6 m) and this tool measures at near
 # (33–40 cm). A null value means nobody has set it yet — rules that need it
-# report INCONCLUSIVE ("threshold not set") rather than guess.
+# report INCONCLUSIVE ("threshold not set") rather than guess. Values marked
+# "Literature (draft)" were taken from the cited papers by BeanHealth and
+# await a clinician's review; reports label every finding that uses one.
 
 entries:
   # ── Error-aware decisions ──
@@ -27,16 +29,21 @@ entries:
       incomitant; within it, comitant. Configurable. Defined at distance.
 
   - id: incomitance_vertical_pd
-    value: null
+    value: 4
     unit: PD
-    source: "BeanHealth engineering — the brief (§5.2) gives a horizontal incomitance threshold only"
+    source: >-
+      Literature (draft): Hatt SR et al., J AAPOS 2012;16:120-4, doi:10.1016/j.jaapos.2011.11.008 —
+      95% test–retest repeatability of the prism and alternate cover test is 3.4 PD for angles ≤ 20 PD
+      at distance; smaller gaze-to-gaze differences cannot be told from test–retest variation.
     review_status: draft
     notes: >-
       Vertical deviation differing between gazes by at least this much is
-      incomitant. Needed so a deviation is only called comitant when its
-      vertical part is stable too (a CN IV palsy has a stable horizontal
-      but an incomitant vertical deviation). Clinician to set.
-
+      incomitant. Set just above the small-angle repeatability so a stable
+      vertical is not called incomitant by measurement noise; the Cochrane
+      review of superior oblique palsy (Chang 2017, doi:10.1002/14651858.CD012447.pub2)
+      counts < 3 PD of primary hypertropia as a surgical success, the same
+      order. Repeatability at near (6.6 PD for small angles) is wider —
+      the clinician should confirm the value for a near test.
   - id: a_pattern_pd
     value: 10
     unit: PD
@@ -51,55 +58,92 @@ entries:
     review_status: needs_clinician_review
     notes: "Down-gaze horizontal deviation more eso than up-gaze by at least this. Defined at distance."
 
-  # ── Not yet set — the brief names these but gives no value ──
+  # ── Set from published values (draft — need clinician review; the brief named them without a value) ──
   - id: anisocoria_tolerance_mm
-    value: null
+    value: 1.0
     unit: mm
-    source: "Phase 3 build brief §5.2 (named, no value given)"
+    source: >-
+      Literature (draft): Lam BL, Thompson HS, Corbett JJ, Am J Ophthalmol 1987;104:69-73,
+      doi:10.1016/0002-9394(87)90296-0 — about 19% of normal people show ≥ 0.4 mm of simple
+      (physiological) anisocoria at any one examination; Lam, Thompson & Walls, Ophthalmology
+      1996;103:790-3, doi:10.1016/s0161-6420(96)30614-3 — the share falls in bright light.
     review_status: draft
-    notes: "Largest pupil-diameter difference treated as physiological. Clinician to set."
-
+    notes: >-
+      Largest pupil-diameter difference treated as physiological. 1 mm is
+      well clear of the 0.4 mm that a fifth of normal people show, so only a
+      difference beyond simple anisocoria counts. Photos are taken in room
+      light with a torch, which shrinks physiological anisocoria further.
   - id: ptosis_fissure_difference_mm
-    value: null
+    value: 2.0
     unit: mm
-    source: "BeanHealth engineering — the brief (§5.4) uses ptosis but gives no threshold"
+    source: >-
+      Literature (draft): Lam BL, Lam S, Walls RC, Am J Ophthalmol 1995;120:518-22,
+      doi:10.1016/s0002-9394(14)72667-4 — physiological palpebral-fissure asymmetry ≥ 1 mm in
+      5.7% of normal subjects in primary gaze; the largest seen was 2.1 mm.
     review_status: draft
     notes: >-
       Smallest primary-gaze palpebral-fissure difference (fellow minus
-      affected eye) counted as ptosis. Fissures are rarely exactly equal, so
-      "any difference beyond measurement error" would over-call ptosis.
-      Clinician to set.
-
+      affected eye) counted as ptosis. At 1 mm about 1 in 18 normal people
+      would be flagged; 2 mm sits at the edge of the largest physiological
+      asymmetry observed. A clinician may prefer MRD1-based criteria.
   - id: duane_fissure_narrowing_ratio
-    value: null
+    value: 0.8
     unit: ratio of palpebral fissure height in adduction to primary
-    source: "Phase 3 build brief §5.2 (named, no value given)"
-    review_status: draft
-    notes: "Below this ratio, fissure narrowing on adduction counts toward the Duane-like flag. Clinician to set."
-
-  - id: duane_small_primary_deviation_pd
-    value: null
-    unit: PD
-    source: "Phase 3 build brief §5.4 (Duane-like: 'small deviation in primary despite the duction limit'; no value given)"
-    review_status: draft
-    notes: "Largest primary-position deviation still counted as 'small' for the Duane-like flag. Clinician to set."
-
-  - id: duction_limit_fraction
-    value: null
-    unit: fraction of the expected excursion
-    source: "Phase 3 build brief §4.5 / §5.4 (duction limits used; no value given)"
+    source: >-
+      Literature (draft): Lam BL, Lam S, Walls RC, Am J Ophthalmol 1995;120:518-22,
+      doi:10.1016/s0002-9394(14)72667-4 — in normal eyes the ADDUCTING fissure widens slightly
+      (+0.12 mm), and horizontal-gaze fissure asymmetry stays ≤ 2.1 mm; narrowing on adduction is a
+      defining sign of Duane syndrome (Sprunger DT, J AAPOS 1997;1:31-3, doi:10.1016/s1091-8531(97)90020-3).
     review_status: draft
     notes: >-
-      An eye whose excursion falls below this fraction of the excursion the
-      head pose implies counts as duction-limited. Clinician to set.
-
-  - id: scleral_show_mm
-    value: null
-    unit: mm
-    source: "Phase 3 build brief §4.3 / §5.4 (TED-like: upper-lid retraction; no value given)"
+      Below this ratio, fissure narrowing on adduction counts toward the
+      Duane-like flag. A normal fissure of 9–10 mm narrowing by 20% loses
+      about 2 mm — beyond the physiological gaze asymmetry above, while a
+      normal adducting fissure does not narrow at all.
+  - id: duane_small_primary_deviation_pd
+    value: 20
+    unit: PD
+    source: >-
+      Literature (draft): Pineles SL et al., Arch Ophthalmol 2011;129:1195-8,
+      doi:10.1001/archophthalmol.2011.244 — esotropic Duane syndrome before surgery had mean
+      primary-position esotropia of 15 (SD 9) and 20 (SD 7) PD despite marked abduction limits.
     review_status: draft
-    notes: "Upper-lid-to-limbus distance above which the upper lid counts as retracted. Clinician to set."
-
+    notes: >-
+      Largest primary-position deviation still counted as 'small' for the
+      Duane-like flag. Exotropic Duane can be larger (10–60 PD; Bhate M et
+      al., J Pediatr Ophthalmol Strabismus 2017;54:117-22,
+      doi:10.3928/01913913-20161013-03), so a large exo does not rule
+      Duane out — the flag is a prompt for review, not a diagnosis.
+  - id: duction_limit_fraction
+    value: 0.75
+    unit: fraction of the expected excursion
+    source: >-
+      Literature (draft): clinical duction grading on a −1 to −4 scale (e.g. Leahy KE et al.,
+      Br J Ophthalmol 2022;106:54-9, doi:10.1136/bjophthalmol-2020-317356), read as quarters of a
+      normal excursion so that −1 = 75%; photo method after Kang YC et al., Biomed Res Int
+      2022:9840494, doi:10.1155/2022/9840494 (eye excursion as % of the fellow eye's: CN VI 27.6%).
+    review_status: draft
+    notes: >-
+      An eye whose excursion falls below this fraction of the expected one
+      counts as duction-limited — a −1 limitation or worse. Expected
+      excursion: in the live exam, what the head rotation asks for; in the
+      9-photo upload (head still, eyes move), the yoke (fellow) eye's
+      excursion in the same photo, as in Kang 2022. Reading the grades as
+      25% steps is an assumption the clinician should confirm.
+  - id: scleral_show_mm
+    value: 0.0
+    unit: mm
+    source: >-
+      Literature (draft): upper-lid retraction — the lid margin at or above the superior limbus,
+      so that sclera shows above the cornea — is the key sign in the Bartley & Gorman criteria
+      for Graves ophthalmopathy (Am J Ophthalmol 1995;119:792-5, doi:10.1016/s0002-9394(14)72787-4;
+      classification: Bartley GB, Ophthalmology 1996;103:168-76, doi:10.1016/s0161-6420(96)30744-6).
+    review_status: draft
+    notes: >-
+      Upper-lid-to-limbus distance (+ = sclera visible above the limbus)
+      above which the upper lid counts as retracted. Normally the lid covers
+      the top 1–2 mm of the limbus (a negative value). Primary gaze only:
+      sclera shows normally on up-gaze.
   # ── Capture quality (engineering, not clinical) ──
   - id: min_valid_frames_per_position
     value: 10

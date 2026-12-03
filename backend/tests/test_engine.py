@@ -10,11 +10,12 @@ BeanHealth CLR Tool — Rules Engine Tests (Phase 3, milestone 3)
   • Every finding carries its rule ID, confidence, evidence, KB entries and
     the KB and engine versions; the engine reads every threshold from the KB.
 
-Patterns whose thresholds the shipped KB has not set (duction limits, ptosis,
-anisocoria, Duane, lid retraction, vertical incomitance) are tested twice:
-with the shipped KB they must come out INCONCLUSIVE / not evaluated, and with
-`test_kb` — a copy carrying the TEST-ONLY values below — they must be found.
-Those values are fixtures for exercising logic, not clinical thresholds.
+Patterns whose thresholds were unset until KB 0.7.0 (duction limits, ptosis,
+anisocoria, Duane, lid retraction, vertical incomitance — now literature
+drafts) are tested twice: with `unset_kb`, a copy where those thresholds are
+null, they must come out INCONCLUSIVE / not evaluated, and with `test_kb` — a
+copy carrying the TEST-ONLY values below — they must be found. Those values
+are fixtures for exercising logic, not clinical thresholds.
 
 Run:
     cd backend && pytest tests/test_engine.py -v
@@ -66,6 +67,20 @@ def test_kb(tmp_path_factory):
     for e in data["entries"]:
         if e["id"] in TEST_THRESHOLDS:
             e["value"] = TEST_THRESHOLDS[e["id"]]
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+    return load_kb(dst, verify_hash=False)
+
+
+@pytest.fixture(scope="module")
+def unset_kb(tmp_path_factory):
+    """A copy of the shipped KB with the TEST_THRESHOLDS entries set back to null."""
+    dst = tmp_path_factory.mktemp("kb_unset") / "kb"
+    shutil.copytree(DEFAULT_KB_DIR, dst)
+    path = dst / "thresholds.yaml"
+    data = yaml.safe_load(path.read_text())
+    for e in data["entries"]:
+        if e["id"] in TEST_THRESHOLDS:
+            e["value"] = None
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
     return load_kb(dst, verify_hash=False)
 
@@ -272,9 +287,9 @@ class TestPatterns:
         assert set(reported(run("comitant_eso_20", kb))) == {
             "direction_horizontal", "comitant_strabismus"}
 
-    def test_comitant_needs_a_stable_vertical_too(self, kb, test_kb):
+    def test_comitant_needs_a_stable_vertical_too(self, unset_kb, test_kb):
         """CN IV: horizontal stable, vertical not — never 'comitant strabismus'."""
-        assert one(run("r_cn4", kb), "comitant_strabismus").status == "INCONCLUSIVE"   # threshold not set
+        assert one(run("r_cn4", unset_kb), "comitant_strabismus").status == "INCONCLUSIVE"   # threshold not set
         assert not find(run("r_cn4", test_kb), "comitant_strabismus")                  # ruled out
 
     def test_a_pattern(self, kb):
@@ -294,8 +309,8 @@ class TestPatterns:
             "vertical_deviation_worse_on_head_tilt", "parks_isolates_muscle"}
         assert not find(r, "cn4_palsy", "L")
 
-    def test_cn6(self, kb, test_kb):
-        f = one(run("r_cn6", kb), "cn6_palsy", "R")
+    def test_cn6(self, unset_kb, test_kb):
+        f = one(run("r_cn6", unset_kb), "cn6_palsy", "R")
         assert f.status == "INCONCLUSIVE" and codes(f) == {"threshold_not_set"}
         assert "duction_limit_fraction" in f.reasons[0].detail
         r = run("r_cn6", test_kb)
@@ -307,8 +322,8 @@ class TestPatterns:
         assert one(r, "cn6_palsy", "L").status == "REPORTED"
         assert not find(r, "cn6_palsy", "R")
 
-    def test_cn3_complete(self, kb, test_kb):
-        f = one(run("l_cn3_complete", kb), "cn3_palsy_complete", "L")
+    def test_cn3_complete(self, unset_kb, test_kb):
+        f = one(run("l_cn3_complete", unset_kb), "cn3_palsy_complete", "L")
         assert f.status == "INCONCLUSIVE" and codes(f) == {"threshold_not_set"}
         r = run("l_cn3_complete", test_kb)
         assert one(r, "cn3_palsy_complete", "L").status == "REPORTED"
@@ -316,8 +331,8 @@ class TestPatterns:
 
 
 class TestRedFlags:
-    def test_unset_thresholds_are_listed_once_not_reported(self, kb):
-        r = run("normal", kb)
+    def test_unset_thresholds_are_listed_once_not_reported(self, unset_kb):
+        r = run("normal", unset_kb)
         assert {(n.rule_id, n.affected_eye) for n in r.not_evaluated} == {
             (c, e) for c in ("duane_like", "ted_like", "cn3_pupil_involving") for e in ("R", "L")}
         assert all(rr.code == "threshold_not_set" for n in r.not_evaluated for rr in n.reasons)
@@ -437,8 +452,8 @@ class TestInconclusivePaths:
         assert f.status == "INCONCLUSIVE" and codes(f) == {"within_error"}
         assert r.referral.decision == "REPEAT_TEST"
 
-    def test_threshold_not_set(self, kb):
-        assert codes(one(run("r_cn6", kb), "cn6_palsy", "R")) == {"threshold_not_set"}
+    def test_threshold_not_set(self, unset_kb):
+        assert codes(one(run("r_cn6", unset_kb), "cn6_palsy", "R")) == {"threshold_not_set"}
 
     def test_not_measured(self, test_kb):
         m = simulate(CASES["r_cn6"]).model_copy(update={"eyes": {}})
@@ -499,9 +514,9 @@ class TestReferral:
         r = evaluate(m, kb)
         assert one(r, "a_pattern_strabismus").confidence == "LOW"
 
-    def test_threshold_gaps_do_not_ask_for_a_repeat(self, kb):
+    def test_threshold_gaps_do_not_ask_for_a_repeat(self, unset_kb):
         """Repeating the test cannot set a KB threshold."""
-        r = run("normal", kb)
+        r = run("normal", unset_kb)
         assert r.not_evaluated and r.referral.decision == "NO_REFERRAL"
 
     def test_probably_normal_but_unproven_does_not_ask_for_a_repeat(self, kb):

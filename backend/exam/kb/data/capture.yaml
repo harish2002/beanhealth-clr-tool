@@ -269,3 +269,34 @@ entries:
     source: "BeanHealth engineering placeholder — rejects single-sample velocity spikes"
     review_status: draft
     notes: About two samples at 240 fps. A crossing shorter than this is treated as noise.
+
+  # ── Nine-photo upload (head still, eyes move) — exam.photos QC ──
+  - id: photo_head_still_tolerance_deg
+    value: 6
+    unit: deg
+    source: "BeanHealth engineering placeholder — the 9-photo set assumes the head stays still while the eyes move"
+    review_status: draft
+    notes: >-
+      A gaze photo whose head yaw or pitch differs from the primary photo's
+      by more than this is flagged: part of the eye's excursion was made by
+      the head, so its duction is not read and its cell is LOW confidence.
+
+  - id: photo_min_iris_radius_px
+    value: 18
+    unit: px
+    source: "BeanHealth engineering placeholder — 1 px is ~0.3 mm (~4 PD) when the iris is this small"
+    review_status: draft
+    notes: >-
+      Below this iris radius the photo is too small to read a deviation;
+      its cell is LOW confidence (a repeat test, never a referral).
+
+  - id: photo_min_excursion_mm
+    value: 1.0
+    unit: mm
+    source: "BeanHealth engineering placeholder — about 5–6° of eye rotation"
+    review_status: draft
+    notes: >-
+      A gaze photo whose eyes moved less than this (both eyes' mean, in the
+      expected direction) from primary did not reach the gaze: no duction is
+      read from it, and a photo whose eyes moved the other way is flagged as
+      possibly mislabelled or mirrored.

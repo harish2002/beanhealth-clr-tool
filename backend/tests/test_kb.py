@@ -104,12 +104,15 @@ class TestShippedKB:
         with pytest.raises(KeyError):
             kb.threshold("no_such_threshold")
 
-    def test_unset_thresholds_are_null_not_guessed(self):
+    def test_literature_thresholds_are_cited_drafts(self):
+        """Thresholds set from published values (KB 0.7.0) stay drafts and cite their paper."""
         kb = load_kb()
-        for tid in ("anisocoria_tolerance_mm", "duane_fissure_narrowing_ratio",
-                    "duction_limit_fraction", "scleral_show_mm"):
+        for tid in ("anisocoria_tolerance_mm", "duane_fissure_narrowing_ratio", "duane_small_primary_deviation_pd",
+                    "duction_limit_fraction", "scleral_show_mm", "ptosis_fissure_difference_mm",
+                    "incomitance_vertical_pd"):
             t = kb.threshold(tid)
-            assert t.value is None and t.review_status == "draft"
+            assert t.value is not None and t.review_status == "draft"
+            assert t.source.startswith("Literature (draft)") and "doi:" in t.source
 
     def test_conflicting_values_keep_the_alternative(self):
         kb = load_kb()
@@ -228,7 +231,7 @@ class TestValidation:
     def test_approved_needs_value(self, kb_copy):
         mutate(kb_copy, "thresholds.yaml",
                lambda d: _find(d["entries"], "scleral_show_mm").update(
-                   review_status="approved", reviewed_by="Dr X", reviewed_on="2026-11-01"))
+                   value=None, review_status="approved", reviewed_by="Dr X", reviewed_on="2026-11-01"))
         assert "needs a value" in problems_of(kb_copy)
 
     def test_value_outside_plausible_range(self, kb_copy):

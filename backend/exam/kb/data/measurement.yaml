@@ -106,3 +106,77 @@ entries:
       saccades, head off target) had unsteady fixation, and the frames that
       passed may not have been on the target either. Its cell is reported
       at LOW confidence, which asks for a repeat instead of a referral.
+
+  # ── Nine-photo upload (head still, eyes move) — exam.photos ──
+  - id: photo_method_error_pd
+    value: 1.8
+    unit: PD
+    source: >-
+      Literature (draft): Yang HK et al., Br J Ophthalmol 2012;96:78-82, doi:10.1136/bjophthalmol-2011-300305 —
+      test–retest 95% limits ±4.9 PD for photographic Hirschberg analysis (one photo's SD ≈ 4.9 / 1.96 / √2
+      ≈ 1.8 PD); He J et al., JMIR Form Res 2025;9:e79280, doi:10.2196/79280 — 1.5 PD SD across 4 photos.
+    review_status: draft
+    notes: >-
+      Photo-to-photo error of one photographic Hirschberg reading (blink,
+      fixation, landmark placement), added in quadrature to every deviation
+      read from a single photo. A cell read against the primary photo
+      carries it twice (two photos).
+
+  - id: photo_landmark_error_px
+    value: 0.5
+    unit: px
+    source: "BeanHealth engineering placeholder — sub-pixel reflex centroid and iris-edge fit on a still photo"
+    review_status: draft
+    notes: >-
+      Localisation error of the reflex and of the iris-edge centre in image
+      pixels. Converted to mm with each eye's own iris scale, so a low-
+      resolution photo (few pixels across the iris) carries a larger error.
+
+  - id: interocular_kappa_difference_sd_mm
+    value: 0.1
+    unit: mm
+    source: >-
+      BeanHealth engineering estimate — no normative value found. Becker R, Gräf M, Klin Monbl Augenheilkd
+      2006;223:294-6, doi:10.1055/s-2005-859013: angle kappa that differs between the eyes can mimic or mask a
+      small manifest strabismus on photographs.
+    review_status: draft
+    notes: >-
+      The photo method assumes the two eyes' kappa are equal; this is the
+      spread of their difference, added to every deviation as a systematic
+      term (0.1 mm ≈ 1.2 PD at the default ratio).
+
+  - id: kappa_population_nasal_mm
+    value: 0.4
+    unit: mm
+    source: >-
+      BeanHealth engineering estimate — normal angle kappa is positive, i.e. the reflex sits slightly nasal
+      (Basmak H et al., J Refract Surg 2007;23:456-60, doi:10.3928/1081-597X-20070501-06); the mm value is
+      not from a measured population and needs a clinician.
+    review_status: draft
+    notes: >-
+      Used only to decide which eye is fixing in the primary photo: the eye
+      whose reflex sits nearer this position is taken as the fixing eye, and
+      its reflex position as both eyes' kappa. Below k × error the
+      direction (eso / exo) is not named anyway.
+
+  - id: photo_excursion_error_mm
+    value: 0.3
+    unit: mm
+    source: "BeanHealth engineering placeholder — limbus centre against the face-mesh canthi between two photos"
+    review_status: draft
+    notes: >-
+      Error of one eye's excursion (limbus centre in the eye's own canthal
+      frame, primary photo to gaze photo). Sets the error of a duction
+      fraction (the eye's excursion over its yoke's).
+
+  - id: globe_limbus_rotation_radius_mm
+    value: 10.5
+    unit: mm
+    source: >-
+      BeanHealth geometric estimate — globe radius ≈ 12 mm (axial length ≈ 24 mm) and limbus radius 5.75 mm
+      put the limbus plane √(12² − 5.75²) ≈ 10.5 mm from the centre of rotation. Kang YC et al. 2022
+      (doi:10.1155/2022/9840494) model the globe as 2.5 × the limbus radius instead.
+    review_status: draft
+    notes: >-
+      Converts an excursion in mm to degrees for display only (asin(mm / r)).
+      Duction fractions are ratios of excursions and do not use it.

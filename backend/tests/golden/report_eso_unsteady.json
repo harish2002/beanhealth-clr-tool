@@ -298,7 +298,7 @@
    "urgency": null,
    "muscle": null,
    "wording": "A deviation that stays stable across gaze positions — comitant strabismus.",
-   "margin_over_threshold": 2.97,
+   "margin_over_threshold": 2.35,
    "evidence": [
     "H[primary] = 19.81 ± 1.16 PD [LOW]",
     "V[primary] = 0.59 ± 1.01 PD [LOW]",
@@ -310,7 +310,8 @@
     "V[up_right] = 0.13 ± 1.01 PD",
     "V[up_left] = 0.10 ± 1.01 PD",
     "V[down_right] = 0.15 ± 1.01 PD",
-    "V[down_left] = 0.02 ± 1.01 PD"
+    "V[down_left] = 0.02 ± 1.01 PD",
+    "V[primary] − V[left] = 0.65 ± 1.43 PD vs 4 (incomitance_vertical_pd) [LOW]"
    ],
    "reasons": [],
    "unapproved_kb": [
@@ -367,14 +368,7 @@
    ]
   }
  ],
- "not_evaluated": [
-  "duane_like (right eye): KB threshold duane_fissure_narrowing_ratio has no value yet; KB threshold duane_small_primary_deviation_pd has no value yet; KB threshold duction_limit_fraction has no value yet",
-  "duane_like (left eye): KB threshold duane_fissure_narrowing_ratio has no value yet; KB threshold duane_small_primary_deviation_pd has no value yet; KB threshold duction_limit_fraction has no value yet",
-  "ted_like (right eye): KB threshold scleral_show_mm has no value yet; KB threshold duction_limit_fraction has no value yet",
-  "ted_like (left eye): KB threshold scleral_show_mm has no value yet; KB threshold duction_limit_fraction has no value yet",
-  "cn3_pupil_involving (right eye): KB threshold ptosis_fissure_difference_mm has no value yet; KB threshold anisocoria_tolerance_mm has no value yet; KB threshold duction_limit_fraction has no value yet",
-  "cn3_pupil_involving (left eye): KB threshold ptosis_fissure_difference_mm has no value yet; KB threshold anisocoria_tolerance_mm has no value yet; KB threshold duction_limit_fraction has no value yet"
- ],
+ "not_evaluated": [],
  "eyes": [
   {
    "eye": "R",
@@ -678,8 +672,8 @@
   "calibration": "1.0.0",
   "measurement": "1.0.0",
   "engine": "0.1.0",
-  "kb": "0.6.0",
-  "kb_sha256": "39b9af7dcbf13105cf4d95f910428e15a1573dab308779fb4696e63bfd4934d6",
+  "kb": "0.7.0",
+  "kb_sha256": "0c45b3f35c14835193139bbcf9ebb0095c579b7dbe56d4d6538c86cf45bd60c6",
   "report": "1.0.0"
  }
 }
