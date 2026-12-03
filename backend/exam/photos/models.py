@@ -1,0 +1,208 @@
+"""
+BeanHealth CLR — Nine-photo examination: data models
+====================================================
+
+What exam.photos reads off each uploaded photo, and what it derives from the
+set. Conventions follow exam.models:
+
+  • "R" / "L" is always the PATIENT's eye; photos are unmirrored.
+  • A gaze position is named from the patient's side: "right" = the patient
+    looks to their own right (their eyes move toward the image LEFT).
+  • Reflex offsets are in the head's frame (de-rotated by head roll), in mm
+    by each eye's own iris scale: nasal + = toward the nose, down + = below
+    the limbus centre (the eye is turned UP).
+  • Eye-in-orbit position: the limbus centre relative to the midpoint of the
+    eye's own canthi, in mm: right + = toward the patient's right, up + = up.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, List, Literal, Optional, Tuple
+
+from pydantic import Field
+
+from exam.capture.session import HeadPose
+from exam.engine.findings import EngineResult
+from exam.kb.schema import Eye
+from exam.models import Confidence, ExamMeasurements, Measured, Strict
+
+Point = Tuple[float, float]
+
+GAZE_POSITIONS: Tuple[str, ...] = ("primary", "right", "left", "up", "down",
+                                   "up_right", "up_left", "down_right", "down_left")
+TILT_POSITIONS: Tuple[str, ...] = ("tilt_right", "tilt_left")
+ALL_POSITIONS: Tuple[str, ...] = GAZE_POSITIONS + TILT_POSITIONS
+
+# Unit direction each gaze asks of the eyes, as (right, up) in the patient's frame.
+GAZE_DIRECTION: Dict[str, Point] = {
+    "primary": (0.0, 0.0),
+    "right": (1.0, 0.0), "left": (-1.0, 0.0), "up": (0.0, 1.0), "down": (0.0, -1.0),
+    "up_right": (0.7071, 0.7071), "up_left": (-0.7071, 0.7071),
+    "down_right": (0.7071, -0.7071), "down_left": (-0.7071, -0.7071),
+}
+
+PhotoStatus = Literal["OK", "REFUSED"]
+PhotoFlag = Literal[
+    "face_found_after_padding",   # the face touched the photo edge; found on a padded copy
+    "no_reflex_R", "no_reflex_L", # no corneal light reflex: no deviation from this photo
+    "small_iris",                 # iris radius below photo_min_iris_radius_px → LOW confidence
+    "head_moved",                 # head yaw / pitch differs from the primary photo's
+    "gaze_not_reached",           # the eyes moved less than photo_min_excursion_mm
+    "gaze_opposite_to_label",     # the eyes moved away from the labelled gaze — mislabelled or mirrored
+    "pupil_not_found_R", "pupil_not_found_L",
+]
+
+
+class PhotoEye(Strict):
+    """One eye in one photo. Every pixel value is in the uploaded photo's frame (after any downscale)."""
+    landmark_centre_px: Point                 # face-mesh iris centre (the hint)
+    landmark_radius_px: float
+    iris_centre_px: Optional[Point] = None    # traced iris edge (Module 2b) — the reference point
+    iris_radius_px: Optional[float] = None
+    edge_points: int = 0
+    edge_residual_px: Optional[float] = None
+    edge_refusal: Optional[str] = None        # why the traced edge was not used
+    reflex_px: Optional[Point] = None
+    reflex_refusal: Optional[str] = None
+    mm_per_px: Optional[float] = None         # iris_diameter_mm / traced diameter
+    reflex_nasal_mm: Optional[float] = None
+    reflex_down_mm: Optional[float] = None
+    canthi_px: Tuple[Point, Point]            # (image-left, image-right)
+    in_orbit_right_mm: Optional[float] = None
+    in_orbit_up_mm: Optional[float] = None
+    fissure_height_mm: Optional[float] = None
+    scleral_show_mm: Optional[float] = None   # + = sclera visible above the limbus
+    pupil_px: Optional[Point] = None
+    pupil_diameter_mm: Optional[float] = None
+    upper_lid_px: List[Point] = Field(default_factory=list)
+    lower_lid_px: List[Point] = Field(default_factory=list)
+
+
+class PhotoObservation(Strict):
+    position: str
+    status: PhotoStatus
+    refusal: Optional[str] = None             # code when REFUSED
+    refusal_detail: Optional[str] = None
+    width_px: int
+    height_px: int
+    head_pose: Optional[HeadPose] = None
+    roll_deg: Optional[float] = None          # outer-canthus line; reflex offsets are de-rotated by it
+    eyes: Dict[Eye, PhotoEye] = Field(default_factory=dict)
+    flags: List[PhotoFlag] = Field(default_factory=list)
+
+
+# ─────────────────────────────────────────────────────────────
+# Derived values, with the working shown
+# ─────────────────────────────────────────────────────────────
+
+class CellDerivation(Strict):
+    """How one gaze cell's deviation was computed from its photo (and the primary photo)."""
+    position: str
+    status: Literal["OK", "INSUFFICIENT_DATA"]
+    reason: Optional[str] = None
+    n_right_mm: Optional[float] = None        # right-eye reflex, nasal mm
+    n_left_mm: Optional[float] = None
+    d_right_mm: Optional[float] = None        # reflex, down mm
+    d_left_mm: Optional[float] = None
+    kappa_mm: Optional[float] = None          # both eyes' kappa, taken from the fixing eye in primary
+    horizontal_mm: Optional[float] = None     # 2κ − n_R − n_L  (+ = eso)
+    vertical_mm: Optional[float] = None       # d_R − d_L       (+ = right hyper)
+    horizontal_pd: Optional[Measured] = None
+    vertical_pd: Optional[Measured] = None
+    error_terms_pd: Dict[str, float] = Field(default_factory=dict)   # horizontal error budget
+    confidence: Optional[Confidence] = None
+    confidence_reasons: List[str] = Field(default_factory=list)
+
+
+class EyeExcursion(Strict):
+    """One eye's movement from the primary photo to a gaze photo."""
+    right_mm: float
+    up_mm: float
+    along_mm: float                           # along the gaze direction asked for
+    degrees: float                            # along_mm as an angle (display only)
+
+
+class GazeExcursion(Strict):
+    position: str
+    status: Literal["OK", "NOT_READ"]
+    reason: Optional[str] = None
+    eyes: Dict[Eye, EyeExcursion] = Field(default_factory=dict)
+    head_change_deg: Optional[float] = None
+
+
+class MuscleAction(Strict):
+    """A muscle's eye excursion in its field of action over its yoke's (1 = equal to the yoke)."""
+    muscle: str                               # e.g. "R-LR"
+    name: str
+    nerve: str
+    gaze: str                                 # field of action
+    yoke: str
+    axis: Literal["horizontal", "vertical"]
+    ratio: Optional[Measured] = None
+    state: Literal["UNDERACTING", "OVERACTING", "NORMAL", "INCONCLUSIVE", "NOT_READ"]
+    detail: str
+
+
+class FixingEye(Strict):
+    eye: Optional[Eye] = None
+    kappa_mm: Optional[float] = None
+    detail: str
+
+
+class Classification(Strict):
+    """The plain-language reading of the engine's findings — decision support, not a diagnosis."""
+    headline: str
+    deviation_type: str                       # e.g. "Exotropia" / "No manifest deviation"
+    deviating_eye: Optional[Eye] = None
+    primary_horizontal: Optional[Measured] = None
+    primary_vertical: Optional[Measured] = None
+    size_tier: Optional[str] = None           # severity from the screening KB (deg)
+    comitance: str
+    patterns: List[str] = Field(default_factory=list)
+    suspected: List["SuspectedCause"] = Field(default_factory=list)
+    icd10: List[str] = Field(default_factory=list)
+    referral_tier: Literal["URGENT", "ROUTINE", "MONITOR", "REPEAT", "NORMAL"]
+    referral_text: str
+    timeframe: str
+    draft_values_used: List[str] = Field(default_factory=list)
+
+
+class SuspectedCause(Strict):
+    label: str                                # e.g. "Right lateral rectus underaction"
+    structure: str                            # muscle / nerve / mechanism
+    nerve: Optional[str] = None
+    eye: Optional[Eye] = None
+    basis: List[str]                          # the findings it rests on
+    confidence: Confidence
+    status: Literal["SUPPORTED", "POSSIBLE"]
+
+
+Classification.model_rebuild()
+
+
+class StepImages(Strict):
+    """JPEG data URLs for the step-by-step view."""
+    overview: Optional[str] = None            # whole photo, eye boxes and canthi
+    strip: Optional[str] = None               # both eyes, every overlay
+    zoom_raw: Dict[Eye, str] = Field(default_factory=dict)
+    zoom: Dict[Eye, str] = Field(default_factory=dict)
+
+
+class PhotoResult(Strict):
+    observation: PhotoObservation
+    images: StepImages
+
+
+class PhotoExamResult(Strict):
+    photos: List[PhotoResult]
+    layout_note: Optional[str] = None         # how a composite was split / re-oriented
+    fixing_eye: FixingEye
+    cells: List[CellDerivation]
+    excursions: List[GazeExcursion]
+    muscle_actions: List[MuscleAction]
+    measurements: ExamMeasurements
+    engine: EngineResult
+    classification: Classification
+    hirschberg_pd_per_mm: Measured
+    limitations: List[str]
+    versions: Dict[str, str]

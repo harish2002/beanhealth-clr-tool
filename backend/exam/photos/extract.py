@@ -1,0 +1,219 @@
+"""
+BeanHealth CLR — Nine-photo examination: one photo → PhotoObservation
+=====================================================================
+
+Per photo (head still, eyes on a target, light at the camera):
+
+  1. Face mesh on the photo (retried on a border-padded copy when the face
+     touches the edge) → iris hints, lid contours, canthi, head pose.
+  2. Iris edge, per eye: the screening pipeline's Module 2b trace — the
+     left and right arcs only, where the lids rarely reach, on the
+     full-resolution photo — gives the reference centre and radius. The
+     two irises must agree in size (a hidden edge otherwise).
+  3. Corneal light reflex, per eye: Module 3's percentile threshold and
+     3-way filter on a crop round the iris (the photo-upload route's
+     settings: a saved photo's reflex is small and dimmer than a live
+     torch's), then the intensity-weighted sub-pixel centroid.
+  4. Millimetres from each eye's own iris diameter (KB iris_diameter_mm):
+     the reflex offset from the iris centre in the head's frame, the iris
+     centre's position against the eye's own canthi (eye-in-orbit), the
+     palpebral fissure, scleral show and the pupil (when it separates from
+     the iris).
+
+Nothing is guessed: a value that cannot be measured stays None and the
+photo carries the reason. Images are processed in memory and never stored.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
+
+import cv2
+import numpy as np
+
+from exam.capture.session import Ellipse
+from exam.kb import load_kb
+from exam.kb.loader import KnowledgeBase
+from exam.kb.schema import Eye
+from exam.landmarks.eye import LidAperture, find_pupil, lid_metrics, refine_reflex
+from exam.landmarks.extract import CANTHI, IRIS, LOWER_LID, UPPER_LID, aperture_for, face_landmarks
+from exam.landmarks.head_pose import head_pose
+from exam.photos.models import PhotoEye, PhotoFlag, PhotoObservation
+from pipeline.module2_iris_edge import IrisEdgeFit, _accept, edge_image, fit_iris_edge
+from pipeline.module3_clr import _detect_clr_one_eye
+from utils.constants import CLR_MAX_DIST_IRIS_RADII_EDGE, IRIS_EDGE_MAX_RADIUS_MISMATCH
+from utils.exceptions import CLRError
+
+logger = logging.getLogger(__name__)
+
+PHOTO_EXTRACT_VERSION = "1.0.0"
+
+# The photo-upload route's reflex settings (main.py /analyse-test): saved
+# photos show a smaller, dimmer reflex than a live torch bloom.
+UPLOAD_REFLEX = dict(min_area_ratio=0.0003, max_area_ratio=0.25, min_peak_brightness=180.0,
+                     max_dist_iris_radii=CLR_MAX_DIST_IRIS_RADII_EDGE)
+# Border padding tried when the face touches the photo edge (fraction of the side).
+PAD_RATIOS = (0.6, 1.0)
+_LABEL = {"R": "right", "L": "left"}
+OUTER_CANTHUS = {"R": 33, "L": 263}
+
+
+@dataclass
+class EyeTrace:
+    """Drawing data the observation does not carry (edge points)."""
+    edge_points: Optional[np.ndarray] = None
+
+
+@dataclass
+class PhotoTrace:
+    eyes: Dict[str, EyeTrace] = field(default_factory=dict)
+
+
+def _mesh(rgb: np.ndarray) -> Tuple[Optional[np.ndarray], bool]:
+    """Face-mesh points in `rgb`'s pixels, and whether padding was needed."""
+    pts = face_landmarks(rgb)
+    if pts is not None:
+        return pts, False
+    h, w = rgb.shape[:2]
+    for ratio in PAD_RATIOS:
+        px, py = int(w * ratio / 2), int(h * ratio / 2)
+        padded = cv2.copyMakeBorder(rgb, py, py, px, px, cv2.BORDER_CONSTANT, value=(128, 128, 128))
+        pts = face_landmarks(padded)
+        if pts is not None:
+            pts = pts.copy()
+            pts[:, 0] -= px
+            pts[:, 1] -= py
+            return pts, True
+    return None, False
+
+
+def _roll_deg(points: np.ndarray) -> float:
+    """Roll of the line from the right eye's outer canthus to the left eye's (image coordinates)."""
+    (ax, ay), (bx, by) = points[OUTER_CANTHUS["R"], :2], points[OUTER_CANTHUS["L"], :2]
+    return math.degrees(math.atan2(by - ay, bx - ax))
+
+
+def _head_frame(dx: float, dy: float, roll_deg: float) -> Tuple[float, float]:
+    """Image offset → the head's frame (x from the right eye to the left, y down)."""
+    r = math.radians(roll_deg)
+    return dx * math.cos(r) + dy * math.sin(r), -dx * math.sin(r) + dy * math.cos(r)
+
+
+def _reflex(rgb: np.ndarray, gray: np.ndarray, centre: Tuple[float, float], radius: float,
+            eye: str) -> Tuple[Optional[Tuple[float, float]], Optional[str]]:
+    h, w = rgb.shape[:2]
+    half = math.floor(2 * radius + 0.5)
+    cx, cy = math.floor(centre[0] + 0.5), math.floor(centre[1] + 0.5)
+    x0, y0 = max(0, cx - half), max(0, cy - half)
+    x1, y1 = min(w, cx + half + 1), min(h, cy + half + 1)
+    crop = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+    flags: List[str] = []
+    try:
+        (rx, ry), *_ = _detect_clr_one_eye(crop, radius, (centre[0] - x0, centre[1] - y0), _LABEL[eye],
+                                           flags, **UPLOAD_REFLEX)
+    except CLRError as e:
+        return None, e.code
+    fine = refine_reflex(gray, (rx + x0, ry + y0), radius)
+    return (fine if fine is not None else (rx + x0, ry + y0)), None
+
+
+def _pts(points: np.ndarray, idx) -> List[Tuple[float, float]]:
+    return [(float(points[i, 0]), float(points[i, 1])) for i in idx]
+
+
+def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
+         roll: float, iris_mm: float) -> Tuple[PhotoEye, EyeTrace]:
+    iris = points[list(IRIS[eye]), :2]
+    hint = (float(iris[0, 0]), float(iris[0, 1]))
+    hint_r = float(np.mean(np.hypot(*(iris[1:] - iris[0]).T)))
+    aperture = aperture_for(points, eye)          # type: ignore[arg-type]
+    base = dict(landmark_centre_px=hint, landmark_radius_px=hint_r,
+                canthi_px=tuple(aperture.canthi),
+                upper_lid_px=_pts(points, UPPER_LID[eye]), lower_lid_px=_pts(points, LOWER_LID[eye]))
+    fit: Optional[IrisEdgeFit] = fit_iris_edge(edge_gray, hint, hint_r)
+    why = _accept(fit, hint, hint_r)
+    trace = EyeTrace(edge_points=fit.points if fit is not None else None)
+    if why is not None or fit is None:
+        return PhotoEye(**base, edge_refusal=why), trace
+
+    centre, r = fit.centre, fit.radius
+    mm = iris_mm / (2.0 * r)
+    out: Dict[str, object] = dict(base, iris_centre_px=centre, iris_radius_px=r, edge_points=fit.n_points,
+                                  edge_residual_px=fit.residual, mm_per_px=mm)
+
+    reflex, why_reflex = _reflex(rgb, gray, centre, r, eye)
+    out["reflex_px"], out["reflex_refusal"] = reflex, why_reflex
+    if reflex is not None:
+        x_head, y_head = _head_frame((reflex[0] - centre[0]) * mm, (reflex[1] - centre[1]) * mm, roll)
+        # The right eye's nose side is the patient's left = head-frame +x; the left eye's is −x.
+        out["reflex_nasal_mm"] = x_head if eye == "R" else -x_head
+        out["reflex_down_mm"] = y_head
+
+    local = aperture.to_local(np.asarray([centre]))[0]
+    out["in_orbit_right_mm"] = -float(local[0]) * mm    # canthal x points image-right = patient's left
+    out["in_orbit_up_mm"] = -float(local[1]) * mm
+
+    circle = Ellipse(centre_px=centre, semi_major_px=r, semi_minor_px=r, angle_deg=0.0)
+    lids = lid_metrics(aperture, circle)
+    if lids.fissure_height_px is not None:
+        out["fissure_height_mm"] = lids.fissure_height_px * mm
+    if lids.scleral_show_px is not None:
+        out["scleral_show_mm"] = lids.scleral_show_px * mm
+    pupil = find_pupil(gray, circle, reflex)
+    if pupil is not None:
+        out["pupil_px"], out["pupil_diameter_mm"] = pupil[0], pupil[1] * mm
+    return PhotoEye(**out), trace                 # type: ignore[arg-type]
+
+
+def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = None
+                  ) -> Tuple[PhotoObservation, PhotoTrace]:
+    """
+    Landmarks and millimetre measures of one unmirrored RGB photo.
+
+    Raises nothing for a bad photo: a photo that cannot be read comes back
+    REFUSED with the reason.
+    """
+    kb = kb or load_kb()
+    h, w = rgb.shape[:2]
+    points, padded = _mesh(rgb)
+    if points is None:
+        return PhotoObservation(position=position, status="REFUSED", refusal="no_face", width_px=w, height_px=h,
+                                refusal_detail="No face found. Use a photo of the whole face, both eyes open."), \
+            PhotoTrace()
+    flags: List[PhotoFlag] = ["face_found_after_padding"] if padded else []
+    iris_mm = float(kb.scalar("iris_diameter_mm").value)     # type: ignore[arg-type]
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    edge_gray = edge_image(rgb)
+    roll = _roll_deg(points)
+    trace = PhotoTrace()
+    eyes: Dict[Eye, PhotoEye] = {}
+    for eye in ("R", "L"):
+        eyes[eye], trace.eyes[eye] = _eye(rgb, gray, edge_gray, points, eye, roll, iris_mm)  # type: ignore[index]
+    pose = head_pose(points)
+    common = dict(position=position, width_px=w, height_px=h, head_pose=pose, roll_deg=roll, eyes=eyes)
+
+    missing = [e for e in ("R", "L") if eyes[e].iris_centre_px is None]      # type: ignore[index]
+    if missing:
+        detail = "; ".join(f"{'right' if e == 'R' else 'left'} eye: {eyes[e].edge_refusal}" for e in missing)  # type: ignore[index]
+        return PhotoObservation(**common, status="REFUSED", refusal="iris_edge_not_found",          # type: ignore[arg-type]
+                                refusal_detail=f"The iris edge could not be traced ({detail}).",
+                                flags=flags), trace
+    r_r, r_l = eyes["R"].iris_radius_px, eyes["L"].iris_radius_px            # type: ignore[index]
+    mismatch = abs(r_r - r_l) / max(r_r, r_l)                                 # type: ignore[operator]
+    if mismatch > IRIS_EDGE_MAX_RADIUS_MISMATCH:
+        return PhotoObservation(**common, status="REFUSED", refusal="iris_size_mismatch",           # type: ignore[arg-type]
+                                refusal_detail=(f"The two irises differ in size by {mismatch:.0%}; part of one "
+                                                "iris edge is hidden, so neither centre can be trusted."),
+                                flags=flags), trace
+
+    for e in ("R", "L"):
+        if eyes[e].reflex_px is None:                                         # type: ignore[index]
+            flags.append(f"no_reflex_{e}")                                    # type: ignore[arg-type]
+        if eyes[e].pupil_diameter_mm is None:                                 # type: ignore[index]
+            flags.append(f"pupil_not_found_{e}")                              # type: ignore[arg-type]
+    if min(r_r, r_l) < float(kb.scalar("photo_min_iris_radius_px").value):    # type: ignore[arg-type,type-var]
+        flags.append("small_iris")
+    return PhotoObservation(**common, status="OK", flags=flags), trace        # type: ignore[arg-type]

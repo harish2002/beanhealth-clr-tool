@@ -1,0 +1,467 @@
+"""
+BeanHealth CLR — Nine-photo examination: photos → measurements
+==============================================================
+
+Turns the per-photo observations into the ExamMeasurements the rules engine
+reads, showing the working for every number.
+
+Deviation (photographic Hirschberg, both eyes in the same photo)
+---------------------------------------------------------------
+Each eye's reflex sits at kappa when the eye points at the light and moves
+opposite to the eye by 1 mm per `ratio` degrees (KB hirschberg_ratio_deg_per_mm).
+With n = the reflex's nasal offset from the iris centre (mm), an eye's nasal
+(eso-ward) turn from the light is ratio × (κ − n) degrees. The deviation in
+any photo is the sum over both eyes; a version (both eyes turning the same
+way, as every gaze photo asks) cancels in the sum, so eccentric photos need
+no target angle:
+
+    H = ratio × (2κ − n_R − n_L)  deg  → PD = 100 tan H     + = eso, − = exo
+    V = ratio × (d_R − d_L)       deg  → PD                  + = right hyper (d = reflex below centre, mm)
+
+The angle is formed first and converted to PD last: converting each eye's
+rotation to PD and subtracting would read a 20 PD squint as ~22 PD in a
+25° gaze, because PD are not additive.
+
+κ is not known from photos. In the primary photo one eye fixes the light,
+so its reflex IS at kappa: the fixing eye is taken as the one whose reflex
+sits nearer the population kappa (KB kappa_population_nasal_mm), and both
+eyes are assumed to share its kappa (KB interocular_kappa_difference_sd_mm
+carries the error of that assumption). Vertical kappa is assumed equal in
+both eyes, so V needs no fixing eye.
+
+Errors (one sigma, PD), added in quadrature — none dropped:
+    photo          photo_method_error_pd per photo used (primary + gaze photo
+                   for an eccentric horizontal cell: κ comes from primary)
+    landmarks      photo_landmark_error_px on the reflex and the iris centre,
+                   in mm by each eye's own scale, × ratio
+    kappa          interocular_kappa_difference_sd_mm × ratio
+    Hirschberg     |value| × relative error of the KB default ratio
+Shared parts (Measured.shared): the ratio and kappa terms move every cell
+together, and every horizontal cell reads κ from the primary photo, so
+those parts cancel when the engine compares two gazes — comitance, A / V
+and the Parks steps rest on what differs between photos, not on what they
+share. Each cell's own error still carries every term.
+
+Confidence: MODERATE (the KB default Hirschberg ratio is always in use; a
+single photo per gaze); LOW when the photo is small, the head moved, or
+the eyes did not reach the gaze — LOW never refers.
+
+Ductions and muscle actions (eyes move, head still — Kang 2022)
+---------------------------------------------------------------
+Each eye's excursion is its iris centre's movement against its own canthi
+from the primary photo, in mm. A duction is the eye's excursion along the
+asked direction over its yoke's in the same photo (1 = equal); the error is
+photo_excursion_error_mm propagated through the ratio. Every muscle's
+action is read the same way in its own field of action (horizontal recti
+on the horizontal axis, cyclovertical muscles on the vertical), against its
+yoke — the photographic counterpart of version grading.
+
+Lids and pupils come from the primary photo; the fissure ratio from the
+adducting gaze photo.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from exam.kb.derive import derive_yoke_pairs, eye_muscle_id, field_of_action, fellow
+from exam.kb.loader import KnowledgeBase
+from exam.models import (
+    PROTOCOL_POSITIONS,
+    Confidence,
+    DuctionDirection,
+    EyeMeasures,
+    ExamMeasurements,
+    GazeCell,
+    GazeGrid,
+    Measured,
+    TiltMeasurements,
+    degrees_to_pd,
+)
+from exam.photos.models import (
+    GAZE_DIRECTION,
+    CellDerivation,
+    EyeExcursion,
+    FixingEye,
+    GazeExcursion,
+    MuscleAction,
+    PhotoEye,
+    PhotoObservation,
+)
+
+PHOTO_MEASUREMENT_VERSION = "1.0.0"
+EYES = ("R", "L")
+
+# Which gaze photo reads which duction, per eye (the same map as the live exam's).
+DUCTION_GAZE: Dict[str, Dict[DuctionDirection, str]] = {
+    "R": {"abduction": "right", "adduction": "left", "elevation": "up", "depression": "down"},
+    "L": {"abduction": "left", "adduction": "right", "elevation": "up", "depression": "down"},
+}
+ADDUCTING_GAZE = {"R": "left", "L": "right"}
+
+
+class PhotoKB:
+    """The KB values the photo measurement reads, looked up once."""
+
+    def __init__(self, kb: KnowledgeBase):
+        def v(entry_id: str) -> float:
+            value = kb.scalar(entry_id).value
+            if value is None:
+                raise ValueError(f"KB entry {entry_id!r} has no value; the photo exam needs it")
+            return float(value)
+        self.deg_per_mm = v("hirschberg_ratio_deg_per_mm")
+        self.ratio = degrees_to_pd(self.deg_per_mm)                         # PD per mm near zero
+        self.ratio_sd = v("hirschberg_ratio_default_sd_pd_per_mm")
+        self.photo_pd = v("photo_method_error_pd")
+        self.landmark_px = v("photo_landmark_error_px")
+        self.kappa_sd_mm = v("interocular_kappa_difference_sd_mm")
+        self.kappa_pop_mm = v("kappa_population_nasal_mm")
+        self.excursion_mm = v("photo_excursion_error_mm")
+        self.rotation_radius_mm = v("globe_limbus_rotation_radius_mm")
+        self.head_still_deg = v("photo_head_still_tolerance_deg")
+        self.min_excursion_mm = v("photo_min_excursion_mm")
+        self.lid_mm = v("photo_lid_error_mm")
+        self.k = v("decision_margin_k")
+        self.limit = kb.threshold("duction_limit_fraction").value
+        self.kb = kb
+
+    @property
+    def ratio_rel(self) -> float:
+        return self.ratio_sd / self.ratio
+
+
+def _pd_per_deg(deg: float) -> float:
+    """d(PD)/d(degrees) at an angle: PD = 100 tan θ."""
+    return 100.0 * math.radians(1.0) / math.cos(math.radians(deg)) ** 2
+
+
+def _ok(o: Optional[PhotoObservation]) -> bool:
+    return o is not None and o.status == "OK"
+
+
+def _loc_mm(e: PhotoEye, kb: PhotoKB) -> float:
+    """One eye's reflex-to-centre localisation error, mm (reflex and centre each landmark_px)."""
+    return math.sqrt(2.0) * kb.landmark_px * float(e.mm_per_px)        # type: ignore[arg-type]
+
+
+def head_change_deg(o: PhotoObservation, primary: PhotoObservation) -> Optional[float]:
+    if o.head_pose is None or primary.head_pose is None:
+        return None
+    return max(abs(o.head_pose.yaw_deg - primary.head_pose.yaw_deg),
+               abs(o.head_pose.pitch_deg - primary.head_pose.pitch_deg))
+
+
+# ─────────────────────────────────────────────────────────────
+# Fixing eye and kappa
+# ─────────────────────────────────────────────────────────────
+
+def fixing_eye(primary: Optional[PhotoObservation], kb: PhotoKB) -> FixingEye:
+    if not _ok(primary):
+        return FixingEye(detail="no usable primary photo")
+    n = {e: primary.eyes[e].reflex_nasal_mm for e in EYES}             # type: ignore[union-attr]
+    if any(v is None for v in n.values()):
+        return FixingEye(detail="the primary photo has no reflex in both eyes")
+    eye = min(EYES, key=lambda e: abs(n[e] - kb.kappa_pop_mm))         # type: ignore[operator]
+    other = fellow(eye)
+    return FixingEye(eye=eye, kappa_mm=n[eye],                          # type: ignore[arg-type]
+                     detail=(f"{'Right' if eye == 'R' else 'Left'} eye taken as fixing: its reflex sits "
+                             f"{n[eye]:+.2f} mm nasal, nearer the usual kappa ({kb.kappa_pop_mm:+.1f} mm) than the "
+                             f"{'left' if eye == 'R' else 'right'} eye's {n[other]:+.2f} mm."))
+
+
+# ─────────────────────────────────────────────────────────────
+# Deviation cells
+# ─────────────────────────────────────────────────────────────
+
+def _confidence(o: PhotoObservation, primary: PhotoObservation, kb: PhotoKB) -> Tuple[Confidence, List[str]]:
+    reasons = ["kb_default_hirschberg"]
+    low = []
+    if "small_iris" in o.flags or "small_iris" in primary.flags:
+        low.append("small_iris")
+    change = head_change_deg(o, primary) if o.position != "primary" else 0.0
+    if change is not None and change > kb.head_still_deg:
+        low.append("head_moved")
+    if "gaze_not_reached" in o.flags:
+        low.append("gaze_not_reached")
+    return ("LOW" if low else "MODERATE"), reasons + low
+
+
+def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix: FixingEye,
+         kb: PhotoKB, position: str) -> CellDerivation:
+    if not _ok(o):
+        reason = "not_uploaded" if o is None else f"photo_refused:{o.refusal}"
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason=reason)
+    assert o is not None
+    if "gaze_opposite_to_label" in o.flags:
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="gaze_opposite_to_label")
+    if not _ok(primary) or fix.kappa_mm is None:
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="primary_not_measured")
+    assert primary is not None
+    eR, eL = o.eyes["R"], o.eyes["L"]
+    if eR.reflex_nasal_mm is None or eL.reflex_nasal_mm is None:
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="no_reflex")
+    nR, nL = eR.reflex_nasal_mm, eL.reflex_nasal_mm
+    dR, dL = float(eR.reflex_down_mm), float(eL.reflex_down_mm)        # type: ignore[arg-type]
+    kappa = fix.kappa_mm
+    h_mm = 2.0 * kappa - nR - nL
+    v_mm = dR - dL
+    # The KB ratio is linear in degrees (deg/mm); the deviation's angle converts
+    # to PD at the end (PD = 100 tan θ), so a large version does not inflate it.
+    h_deg, v_deg = kb.deg_per_mm * h_mm, kb.deg_per_mm * v_mm
+    h, v = degrees_to_pd(h_deg), degrees_to_pd(v_deg)
+    slope_h, slope_v = _pd_per_deg(h_deg) * kb.deg_per_mm, _pd_per_deg(v_deg) * kb.deg_per_mm   # PD per mm here
+
+    loc_R, loc_L = _loc_mm(eR, kb), _loc_mm(eL, kb)
+    is_primary = position == "primary"
+    fix_loc = _loc_mm(primary.eyes[fix.eye], kb)                       # type: ignore[index]
+    # κ is the fixing eye's primary reading: in the primary cell it cancels that eye's own term.
+    if is_primary:
+        h_loc_mm = math.hypot(loc_R, loc_L)
+        photos = 1
+    else:
+        h_loc_mm = math.sqrt(4 * fix_loc ** 2 + loc_R ** 2 + loc_L ** 2)
+        photos = 2
+    terms_h = {
+        "photo": kb.photo_pd * math.sqrt(photos),
+        "landmarks": slope_h * h_loc_mm,
+        "kappa_assumption": slope_h * kb.kappa_sd_mm,
+        "hirschberg_ratio": slope_h * abs(h_mm) * kb.ratio_rel,
+    }
+    terms_v = {
+        "photo": kb.photo_pd,
+        "landmarks": slope_v * math.hypot(loc_R, loc_L),
+        "kappa_assumption": slope_v * kb.kappa_sd_mm,
+        "hirschberg_ratio": slope_v * abs(v_mm) * kb.ratio_rel,
+    }
+    conf, reasons = _confidence(o, primary, kb)
+    err_h = math.sqrt(sum(t ** 2 for t in terms_h.values()))
+    err_v = math.sqrt(sum(t ** 2 for t in terms_v.values()))
+    # Error parts every cell shares (signed): the ratio scales all cells alike,
+    # the kappa assumption shifts all alike, and every horizontal cell reads κ
+    # from the primary photo (its photo error and the fixing eye's landmarks).
+    shared_h = {
+        "hirschberg_ratio": math.copysign(terms_h["hirschberg_ratio"], h_mm),
+        "kappa_assumption": terms_h["kappa_assumption"],
+        "primary_photo": kb.photo_pd,
+        "primary_fixing_eye_landmarks": slope_h * (1.0 if is_primary else 2.0) * fix_loc,
+    }
+    shared_v = {
+        "hirschberg_ratio_v": math.copysign(terms_v["hirschberg_ratio"], v_mm),
+        "kappa_assumption_v": terms_v["kappa_assumption"],
+    }
+    return CellDerivation(
+        position=position, status="OK", n_right_mm=nR, n_left_mm=nL, d_right_mm=dR, d_left_mm=dL,
+        kappa_mm=kappa, horizontal_mm=h_mm, vertical_mm=v_mm,
+        horizontal_pd=Measured(value=h, error=err_h, confidence=conf, shared=shared_h),
+        vertical_pd=Measured(value=v, error=err_v, confidence=conf, shared=shared_v),
+        error_terms_pd={k: round(t, 3) for k, t in terms_h.items()},
+        confidence=conf, confidence_reasons=reasons,
+    )
+
+
+# ─────────────────────────────────────────────────────────────
+# Excursions, ductions, muscle actions
+# ─────────────────────────────────────────────────────────────
+
+def label_check(o: PhotoObservation, primary: Optional[PhotoObservation], kb: PhotoKB) -> List[str]:
+    """Flags for a gaze photo whose eyes did not move the way its label says."""
+    if not _ok(o) or not _ok(primary) or o.position not in GAZE_DIRECTION or o.position == "primary":
+        return []
+    assert primary is not None
+    ux, uy = GAZE_DIRECTION[o.position]
+    along = []
+    for e in EYES:
+        a, p = o.eyes[e], primary.eyes[e]
+        if a.in_orbit_right_mm is None or p.in_orbit_right_mm is None:
+            return []
+        along.append((a.in_orbit_right_mm - p.in_orbit_right_mm) * ux +
+                     (a.in_orbit_up_mm - p.in_orbit_up_mm) * uy)          # type: ignore[operator]
+    mean = sum(along) / 2.0
+    if mean <= -kb.min_excursion_mm:
+        return ["gaze_opposite_to_label"]
+    if mean < kb.min_excursion_mm:
+        return ["gaze_not_reached"]
+    return []
+
+
+def excursion(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], kb: PhotoKB,
+              position: str) -> GazeExcursion:
+    if not _ok(o) or not _ok(primary):
+        return GazeExcursion(position=position, status="NOT_READ",
+                             reason="not_uploaded" if o is None else "photo_not_measured")
+    assert o is not None and primary is not None
+    ux, uy = GAZE_DIRECTION[position]
+    eyes: Dict[str, EyeExcursion] = {}
+    for e in EYES:
+        a, p = o.eyes[e], primary.eyes[e]
+        dx = float(a.in_orbit_right_mm) - float(p.in_orbit_right_mm)     # type: ignore[arg-type]
+        dy = float(a.in_orbit_up_mm) - float(p.in_orbit_up_mm)          # type: ignore[arg-type]
+        along = dx * ux + dy * uy
+        s = max(-1.0, min(1.0, along / kb.rotation_radius_mm))
+        eyes[e] = EyeExcursion(right_mm=dx, up_mm=dy, along_mm=along, degrees=math.degrees(math.asin(s)))
+    change = head_change_deg(o, primary)
+    reason = None
+    if "gaze_opposite_to_label" in o.flags:
+        reason = "gaze_opposite_to_label"
+    elif "gaze_not_reached" in o.flags:
+        reason = "gaze_not_reached"
+    elif change is not None and change > kb.head_still_deg:
+        reason = "head_moved"
+    return GazeExcursion(position=position, status="NOT_READ" if reason else "OK", reason=reason,
+                         eyes=eyes, head_change_deg=change)               # type: ignore[arg-type]
+
+
+def _ratio(a: float, b: float, kb: PhotoKB) -> Optional[Measured]:
+    """a / b with the excursion error on both, or None when the yoke barely moved."""
+    if b < kb.min_excursion_mm:
+        return None
+    f = a / b
+    err = math.sqrt(kb.excursion_mm ** 2 + (f * kb.excursion_mm) ** 2) / b
+    return Measured(value=f, error=max(err, 1e-6), confidence="MODERATE")
+
+
+def ductions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> Dict[str, Dict[DuctionDirection, Measured]]:
+    out: Dict[str, Dict[DuctionDirection, Measured]] = {e: {} for e in EYES}
+    for e in EYES:
+        for direction, gaze in DUCTION_GAZE[e].items():
+            g = excursions.get(gaze)
+            if g is None or g.status != "OK":
+                continue
+            m = _ratio(g.eyes[e].along_mm, g.eyes[fellow(e)].along_mm, kb)
+            if m is not None:
+                out[e][direction] = m                                    # type: ignore[index]
+    return out
+
+
+def muscle_actions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> List[MuscleAction]:
+    muscles = kb.kb.muscles
+    yokes = derive_yoke_pairs(muscles)
+    limit = kb.limit
+    out: List[MuscleAction] = []
+    for eye in EYES:
+        for code, m in muscles.items():
+            gaze = field_of_action(eye, m)
+            pair = yokes.get(gaze)
+            em = eye_muscle_id(eye, code)
+            yoke = next((x for x in (pair or ()) if x != em), "")
+            axis = "horizontal" if code in ("MR", "LR") else "vertical"
+            base = dict(muscle=em, name=m.name, nerve=m.nerve, gaze=gaze, yoke=yoke, axis=axis)
+            g = excursions.get(gaze)
+            if g is None or g.status != "OK":
+                why = "no photo" if g is None or g.reason in ("not_uploaded", "photo_not_measured") else g.reason
+                out.append(MuscleAction(**base, state="NOT_READ", detail=f"{gaze} gaze not read ({why})"))  # type: ignore[arg-type]
+                continue
+            ux, uy = GAZE_DIRECTION[gaze]
+            def comp(x: str) -> float:
+                ex = g.eyes[x]                                            # type: ignore[union-attr]
+                return ex.right_mm * math.copysign(1, ux) if axis == "horizontal" else ex.up_mm * math.copysign(1, uy)
+            r = _ratio(comp(eye), comp(fellow(eye)), kb)
+            if r is None:
+                out.append(MuscleAction(**base, state="NOT_READ",                                       # type: ignore[arg-type]
+                                        detail=f"the yoke eye moved too little in {gaze} gaze to compare"))
+                continue
+            if limit is None:
+                out.append(MuscleAction(**base, ratio=r, state="INCONCLUSIVE",                         # type: ignore[arg-type]
+                                        detail="KB threshold duction_limit_fraction has no value yet"))
+                continue
+            lo, hi = limit, 1.0 / limit
+            if r.value < lo and (lo - r.value) > kb.k * r.error:
+                state, word = "UNDERACTING", f"below {lo:.2f}"
+            elif r.value > hi and (r.value - hi) > kb.k * r.error:
+                state, word = "OVERACTING", f"above {hi:.2f}"
+            elif abs(r.value - 1.0) <= kb.k * r.error or lo <= r.value <= hi:
+                state, word = "NORMAL", f"within {lo:.2f}–{hi:.2f}"
+            else:
+                state, word = "INCONCLUSIVE", "beyond the limit but within k × error"
+            out.append(MuscleAction(**base, ratio=r, state=state,                                       # type: ignore[arg-type]
+                                    detail=f"{eye} excursion {r.value:.2f} ± {r.error:.2f} × the yoke's ({word})"))
+    return out
+
+
+# ─────────────────────────────────────────────────────────────
+# Lids, pupils, tilt
+# ─────────────────────────────────────────────────────────────
+
+def _mm(value: Optional[float], err: float) -> Optional[Measured]:
+    return None if value is None else Measured(value=value, error=err, confidence="MODERATE")
+
+
+def eye_measures(photos: Dict[str, PhotoObservation], kb: PhotoKB,
+                 ducts: Dict[str, Dict[DuctionDirection, Measured]]) -> Dict[str, EyeMeasures]:
+    primary = photos.get("primary")
+    out: Dict[str, EyeMeasures] = {}
+    for e in EYES:
+        fields: Dict[str, object] = {"ductions": ducts.get(e, {})}
+        if _ok(primary):
+            pe = primary.eyes[e]                                          # type: ignore[union-attr]
+            lid_err = kb.lid_mm
+            fields["fissure_height_mm"] = _mm(pe.fissure_height_mm, lid_err)
+            fields["scleral_show_mm"] = _mm(pe.scleral_show_mm, lid_err)
+            fields["pupil_diameter_mm"] = _mm(pe.pupil_diameter_mm, lid_err)
+            add = photos.get(ADDUCTING_GAZE[e])
+            if _ok(add) and pe.fissure_height_mm and add.eyes[e].fissure_height_mm is not None:  # type: ignore[union-attr]
+                f0, f1 = pe.fissure_height_mm, float(add.eyes[e].fissure_height_mm)              # type: ignore[union-attr]
+                ratio = f1 / f0
+                err = math.sqrt((lid_err / f0) ** 2 + (ratio * lid_err / f0) ** 2)
+                fields["fissure_ratio_adduction"] = Measured(value=ratio, error=err, confidence="MODERATE")
+        out[e] = EyeMeasures(**{k: v for k, v in fields.items() if v is not None})   # type: ignore[arg-type]
+    return out
+
+
+def tilt(photos: Dict[str, PhotoObservation], primary: Optional[PhotoObservation], fix: FixingEye,
+         kb: PhotoKB) -> Tuple[Optional[TiltMeasurements], List[CellDerivation]]:
+    cells = []
+    values = {}
+    for side in ("right", "left"):
+        pos = f"tilt_{side}"
+        o = photos.get(pos)
+        c = cell(o, primary, fix, kb, pos) if o is not None else None
+        if c is not None:
+            cells.append(c)
+            if c.status == "OK":
+                values[side] = c.vertical_pd
+    if not values:
+        return None, cells
+    return TiltMeasurements(**values), cells
+
+
+# ─────────────────────────────────────────────────────────────
+# All of it
+# ─────────────────────────────────────────────────────────────
+
+def measure_photos(photos: Dict[str, PhotoObservation], kb: PhotoKB
+                   ) -> Tuple[ExamMeasurements, FixingEye, List[CellDerivation], List[GazeExcursion],
+                              List[MuscleAction]]:
+    primary = photos.get("primary")
+    fix = fixing_eye(primary, kb)
+    cells = [cell(photos.get(p), primary, fix, kb, p) for p in PROTOCOL_POSITIONS["nine_gaze"]]
+    grid = GazeGrid(protocol="nine_gaze", cells={
+        c.position: (GazeCell(horizontal_pd=c.horizontal_pd, vertical_pd=c.vertical_pd, valid_frames=1)
+                     if c.status == "OK" else GazeCell(status="INSUFFICIENT_DATA"))
+        for c in cells})
+    excursions = [excursion(photos.get(p), primary, kb, p) for p in PROTOCOL_POSITIONS["nine_gaze"] if p != "primary"]
+    by_pos = {g.position: g for g in excursions}
+    ducts = ductions(by_pos, kb)
+    actions = muscle_actions(by_pos, kb)
+    tilt_m, tilt_cells = tilt(photos, primary, fix, kb)
+    m = ExamMeasurements(grid=grid, tilt=tilt_m, eyes=eye_measures(photos, kb, ducts))   # type: ignore[arg-type]
+    return m, fix, cells + tilt_cells, excursions, actions
+
+
+def apply_label_checks(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Dict[str, PhotoObservation]:
+    """Add gaze_not_reached / gaze_opposite_to_label / head_moved flags against the primary photo."""
+    primary = photos.get("primary")
+    out = {}
+    for pos, o in photos.items():
+        extra = label_check(o, primary, kb) if pos in GAZE_DIRECTION else []
+        if _ok(o) and _ok(primary) and pos != "primary":
+            change = head_change_deg(o, primary)                          # type: ignore[arg-type]
+            if change is not None and change > kb.head_still_deg and not pos.startswith("tilt"):
+                extra.append("head_moved")
+        out[pos] = o.model_copy(update={"flags": list(dict.fromkeys([*o.flags, *extra]))}) if extra else o
+    return out
+
+
+def seq(values: Sequence[Optional[float]]) -> List[float]:
+    return [v for v in values if v is not None]

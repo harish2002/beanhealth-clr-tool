@@ -68,6 +68,18 @@ class Measured(Strict):
     value: float
     error: float = Field(gt=0, description="standard error, same unit as value")
     confidence: Confidence = "HIGH"
+    # Parts of `error` shared with other measurements of the same exam, by
+    # source, as signed one-sigma effects (they are already inside `error`).
+    # Two values with the same source move together, so a difference
+    # between them carries less of it (exam.engine.decide.Quantity.diff).
+    # Empty = every part of the error is independent.
+    shared: Dict[str, float] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _shared_within_error(self) -> "Measured":
+        if sum(v * v for v in self.shared.values()) > self.error ** 2 * (1 + 1e-9):
+            raise ValueError("shared error parts exceed the total error")
+        return self
 
 
 class GazeCell(Strict):

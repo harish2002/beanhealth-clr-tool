@@ -180,3 +180,15 @@ entries:
     notes: >-
       Converts an excursion in mm to degrees for display only (asin(mm / r)).
       Duction fractions are ratios of excursions and do not use it.
+
+  - id: photo_lid_error_mm
+    value: 0.5
+    unit: mm
+    source: "BeanHealth engineering placeholder — face-mesh lid contours on a still photo have not been checked against a ruler"
+    review_status: draft
+    notes: >-
+      Error of one lid-based measure (palpebral fissure height, scleral
+      show) read from the face-mesh lid contours, which can sit inside the
+      true lid margin on close-up photos. Sets how large a fissure
+      difference or scleral show must be before ptosis or lid retraction
+      is called. Also used for the pupil diameter.

@@ -11,6 +11,8 @@ BeanHealth CLR — Gaze examination API (Phase 3)
     POST /exam/sessions              examine and store a session (pseudonymized; needs consent and EXAM_DB_PATH)
     POST /exam/tier2/cover-test      Tier 2 stub: eye movements per cover / uncover window (no interpretation)
     POST /exam/landmarks             one frame's landmarks, computed on the server
+    POST /exam/photos/analyse        nine gaze photos (or one 3 × 3 composite) + optional head tilts:
+                                     every step's measurements and pictures, findings, classification
 
 Sessions carry landmark tracks only, never images (brief §7). /exam/landmarks
 is the reference the phone's own extraction is checked against: the frame is
@@ -35,6 +37,7 @@ from exam.measurement import GridMeasurement, measure
 from exam.models import Protocol, Strict
 from exam.report import ExamReport, ReportPatient, build_report, render_html, render_pdf
 from exam.qc import SessionQC, run_qc
+from exam.photos import PhotoExamResult, examine_photos
 from exam.tier2 import CoverTestResult, CoverTestSession, analyse_cover_test
 from utils.image_utils import downscale_if_needed, load_image_from_bytes
 
@@ -166,3 +169,63 @@ async def post_landmarks(image: UploadFile = File(..., description="one unmirror
     rgb = downscale_if_needed(rgb, _MAX_FRAME_SIDE)
     h, w = rgb.shape[:2]
     return FrameLandmarks(width_px=w, height_px=h, frame=extract_frame(rgb, index, t_ms))
+
+
+# ─────────────────────────────────────────────────────────────
+# Nine-photo examination (upload: head still, eyes move)
+# ─────────────────────────────────────────────────────────────
+
+_PHOTO = "an unmirrored photo of the face, light (flash / torch) at the camera"
+
+
+async def _read(upload: Optional[UploadFile], name: str):
+    if upload is None:
+        return None
+    data = await upload.read()
+    if not data:
+        return None
+    try:
+        return load_image_from_bytes(data)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"'{name}' is not a valid image. Please upload a JPEG or PNG.")
+
+
+@router.post("/photos/analyse", response_model=PhotoExamResult)
+async def post_photos_analyse(
+    primary: Optional[UploadFile] = File(None, description=f"straight ahead — {_PHOTO}"),
+    right: Optional[UploadFile] = File(None, description="the patient looks to THEIR right"),
+    left: Optional[UploadFile] = File(None, description="the patient looks to their left"),
+    up: Optional[UploadFile] = File(None),
+    down: Optional[UploadFile] = File(None),
+    up_right: Optional[UploadFile] = File(None),
+    up_left: Optional[UploadFile] = File(None),
+    down_right: Optional[UploadFile] = File(None),
+    down_left: Optional[UploadFile] = File(None),
+    tilt_right: Optional[UploadFile] = File(None, description="looking straight, head tilted to the right shoulder"),
+    tilt_left: Optional[UploadFile] = File(None, description="looking straight, head tilted to the left shoulder"),
+    composite: Optional[UploadFile] = File(None, description="one 3 × 3 montage of the nine gazes instead"),
+    images: bool = Query(True, description="include the step-by-step pictures"),
+) -> PhotoExamResult:
+    """
+    Every step of the nine-gaze analysis: per photo the face, the traced iris
+    edge, the reflex, lids and pupils (with pictures); the deviation grid with
+    its working and error budget; ductions and muscle actions; the rules
+    engine's findings; the plain-language classification and referral.
+    Photos are processed in memory and discarded with the request.
+    """
+    uploads = dict(primary=primary, right=right, left=left, up=up, down=down, up_right=up_right,
+                   up_left=up_left, down_right=down_right, down_left=down_left,
+                   tilt_right=tilt_right, tilt_left=tilt_left)
+    photos = {}
+    for name, f in uploads.items():
+        img = await _read(f, name)
+        if img is not None:
+            photos[name] = img
+    montage = await _read(composite, "composite")
+    if montage is None and "primary" not in photos:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Upload at least the primary (straight-ahead) photo, or one 3 × 3 composite.")
+    if montage is not None:
+        photos = {k: v for k, v in photos.items() if k.startswith("tilt_")}
+    return examine_photos(photos, composite=montage, with_images=images)

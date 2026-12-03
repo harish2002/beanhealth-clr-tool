@@ -5,7 +5,7 @@
 # file: bump kb_version, then run `python -m exam.kb stamp` from backend/.
 # The loader refuses content that does not match content_sha256.
 
-kb_version: 0.7.0
+kb_version: 0.8.0
 released: "2026-12-03"
 files:
   - conventions.yaml
@@ -16,4 +16,4 @@ files:
   - conditions.yaml
   - screening.yaml
   - capture.yaml
-content_sha256: 0c45b3f35c14835193139bbcf9ebb0095c579b7dbe56d4d6538c86cf45bd60c6
+content_sha256: 3f0dee0af92d41192e4c6bf25014379eb291f1b39e3b10860a5cff6de7818e06

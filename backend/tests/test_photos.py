@@ -1,0 +1,217 @@
+"""
+Tests for the nine-photo examination (exam.photos).
+
+The measurement maths is tested on synthetic observations built from a
+simple eye model (each eye's rotation → reflex offset and eye-in-orbit
+position), so the expected deviation and ductions are known exactly:
+
+  • an orthotropic patient reads ~0 in every gaze and refers no one;
+  • a comitant left exotropia reads the same in every gaze, names the left
+    eye and refers;
+  • a right CN VI palsy (limited right abduction) is found by the engine,
+    and the right lateral rectus is the suspected muscle;
+  • a version cancels in the eccentric cells (no target angle needed);
+  • a photo whose eyes moved opposite to its label is not measured.
+
+Extraction is tested on a real frontal photo from the test library.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+from typing import Callable, Dict, Tuple
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from exam.engine import evaluate
+from exam.kb import load_kb
+from exam.models import pd_to_degrees
+from exam.photos.interpret import classify, draft_entries
+from exam.photos.measure import PhotoKB, apply_label_checks, measure_photos
+from exam.photos.models import GAZE_DIRECTION, GAZE_POSITIONS, PhotoEye, PhotoObservation
+from exam.capture.session import HeadPose
+
+pytestmark = pytest.mark.unit
+
+ECC = 25.0          # degrees of gaze asked by each eccentric photo
+KAPPA = 0.4         # mm, both eyes
+
+
+@pytest.fixture(scope="module")
+def kb():
+    return load_kb()
+
+
+@pytest.fixture(scope="module")
+def pkb(kb):
+    return PhotoKB(kb)
+
+
+def _eye(right_deg: float, up_deg: float, eye: str, deg_per_mm: float, rot_r: float) -> PhotoEye:
+    """An eye rotated right_deg toward the patient's right and up_deg up, seen from the light."""
+    right_mm = right_deg / deg_per_mm
+    up_mm = up_deg / deg_per_mm
+    nasal_turn_mm = -right_mm if eye == "R" else right_mm
+    return PhotoEye(
+        landmark_centre_px=(0.0, 0.0), landmark_radius_px=40.0, iris_centre_px=(0.0, 0.0), iris_radius_px=40.0,
+        edge_points=60, mm_per_px=11.5 / 80.0, reflex_px=(1.0, 1.0),
+        reflex_nasal_mm=KAPPA - nasal_turn_mm, reflex_down_mm=up_mm,
+        canthi_px=((-60.0, 0.0), (60.0, 0.0)),
+        in_orbit_right_mm=rot_r * math.sin(math.radians(right_deg)),
+        in_orbit_up_mm=rot_r * math.sin(math.radians(up_deg)),
+        fissure_height_mm=9.0, scleral_show_mm=-2.0)
+
+
+Deviation = Callable[[str, float, float], Tuple[float, float, float, float]]
+
+
+def photos(pkb: PhotoKB, deviation: Deviation, mislabel: str = "") -> Dict[str, PhotoObservation]:
+    """deviation(position, ux, uy) → (R right°, R up°, L right°, L up°) for each photo."""
+    out = {}
+    for pos in GAZE_POSITIONS:
+        ux, uy = GAZE_DIRECTION[pos]
+        rr, ru, lr, lu = deviation(pos, ux, uy)
+        if pos == mislabel:
+            rr, lr = -rr, -lr
+        eyes = {"R": _eye(rr, ru, "R", pkb.deg_per_mm, pkb.rotation_radius_mm),
+                "L": _eye(lr, lu, "L", pkb.deg_per_mm, pkb.rotation_radius_mm)}
+        out[pos] = PhotoObservation(position=pos, status="OK", width_px=1000, height_px=750,
+                                    head_pose=HeadPose(yaw_deg=0, pitch_deg=0, roll_deg=0), roll_deg=0.0, eyes=eyes)
+    return out
+
+
+def ortho(pos, ux, uy):
+    return ECC * ux, ECC * uy, ECC * ux, ECC * uy
+
+
+def left_exo_20(pos, ux, uy):
+    d = pd_to_degrees(20)                    # the left eye turned out = toward the patient's left
+    return ECC * ux, ECC * uy, ECC * ux - d, ECC * uy
+
+
+def right_cn6(pos, ux, uy):
+    """Right eye fixes in left gaze; in right gaze its abduction stops at 30% (left eye fixes)."""
+    r, u = ECC * ux, ECC * uy
+    eso = pd_to_degrees(8)                   # small esotropia in primary
+    if ux > 0:                               # right gaze: the paretic right eye lags
+        return 0.3 * r - eso, u, r, u
+    return r - eso, u, r, u
+
+
+def run(kb, pkb, obs):
+    obs = apply_label_checks(obs, pkb)
+    m, fix, cells, exc, actions = measure_photos(obs, pkb)
+    engine = evaluate(m, kb)
+    return m, fix, cells, exc, actions, engine
+
+
+class TestDeviation:
+
+    def test_orthotropic_reads_zero_everywhere(self, kb, pkb):
+        m, fix, cells, *_, engine = run(kb, pkb, photos(pkb, ortho))
+        for c in cells:
+            assert c.status == "OK"
+            assert abs(c.horizontal_pd.value) < 0.2 and abs(c.vertical_pd.value) < 0.2
+        assert engine.referral.decision == "NO_REFERRAL"
+
+    def test_version_cancels_in_eccentric_cells(self, kb, pkb):
+        cells = run(kb, pkb, photos(pkb, ortho))[2]
+        right = next(c for c in cells if c.position == "right")
+        assert right.n_right_mm != pytest.approx(right.n_left_mm)     # each eye's reflex moved a lot
+        assert right.horizontal_pd.value == pytest.approx(0.0, abs=1e-6)
+
+    def test_comitant_left_exotropia(self, kb, pkb):
+        m, fix, cells, exc, actions, engine = run(kb, pkb, photos(pkb, left_exo_20))
+        assert fix.eye == "R"
+        for c in cells:
+            assert c.horizontal_pd.value == pytest.approx(-20.0, abs=0.3)
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert cl.deviation_type.startswith("Exotropia") and cl.deviating_eye == "L"
+        assert engine.referral.decision == "REFER" and cl.referral_tier in ("ROUTINE", "URGENT")
+        # One photo per gaze cannot prove two gazes agree within 5 PD: comitance is left open, not claimed.
+        comitance = next(f for f in engine.findings if f.rule_id == "comitance")
+        assert comitance.status == "INCONCLUSIVE" and not any(
+            f.rule_id == "comitance" and f.abnormal and f.status == "REPORTED" for f in engine.findings)
+
+    def test_shared_error_cancels_in_differences(self, kb, pkb):
+        from exam.engine.decide import Quantity
+        m = run(kb, pkb, photos(pkb, left_exo_20))[0]
+        a, b = m.grid.cells["primary"].horizontal_pd, m.grid.cells["right"].horizontal_pd
+        q = Quantity.diff("d", a, b, "PD")
+        assert q.error < math.hypot(a.error, b.error) * 0.7
+        assert q.error >= pkb.photo_pd            # the gaze photo's own error never cancels
+
+    def test_errors_keep_every_term(self, kb, pkb):
+        cells = run(kb, pkb, photos(pkb, left_exo_20))[2]
+        right = next(c for c in cells if c.position == "right")
+        assert set(right.error_terms_pd) == {"photo", "landmarks", "kappa_assumption", "hirschberg_ratio"}
+        assert right.error_terms_pd["photo"] == pytest.approx(pkb.photo_pd * math.sqrt(2), rel=1e-3)
+        assert right.horizontal_pd.confidence == "MODERATE"
+
+
+class TestDuctions:
+
+    def test_orthotropic_ductions_are_one(self, kb, pkb):
+        m = run(kb, pkb, photos(pkb, ortho))[0]
+        for e in ("R", "L"):
+            for d in ("abduction", "adduction", "elevation", "depression"):
+                assert m.eyes[e].ductions[d].value == pytest.approx(1.0, abs=1e-6)
+
+    def test_right_cn6(self, kb, pkb):
+        m, fix, cells, exc, actions, engine = run(kb, pkb, photos(pkb, right_cn6))
+        assert m.eyes["R"].ductions["abduction"].value < 0.75
+        lr = next(a for a in actions if a.muscle == "R-LR")
+        assert lr.state == "UNDERACTING" and lr.nerve == "CN VI"
+        found = [f for f in engine.findings if f.rule_id == "cn6_palsy" and f.status == "REPORTED"]
+        assert [f.affected_eye for f in found] == ["R"]
+        cl = classify(m, engine, actions, fix, kb, draft_entries(engine, kb, ["photo_method_error_pd"]))
+        assert any(s.structure == "R-LR" and s.nerve == "CN VI" for s in cl.suspected)
+        assert any("duction_limit_fraction" in d for d in cl.draft_values_used)
+
+
+class TestLabels:
+
+    def test_opposite_gaze_is_not_measured(self, kb, pkb):
+        obs = apply_label_checks(photos(pkb, ortho, mislabel="right"), pkb)
+        assert "gaze_opposite_to_label" in obs["right"].flags
+        cells = measure_photos(obs, pkb)[2]
+        assert next(c for c in cells if c.position == "right").status == "INSUFFICIENT_DATA"
+
+    def test_primary_only_runs(self, kb, pkb):
+        obs = {"primary": photos(pkb, left_exo_20)["primary"]}
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        assert m.grid.cells["primary"].status == "OK"
+        assert sum(c.status == "OK" for c in cells) == 1
+        assert all(a.state == "NOT_READ" for a in actions)
+
+
+TEST_IMAGE = Path(__file__).parent / "test_images" / "success_reference" / "clr_both_eyes.jpg"
+
+
+@pytest.mark.skipif(not TEST_IMAGE.exists(), reason="reference photo not available")
+def test_extract_real_photo(kb):
+    import numpy as np
+    from PIL import Image
+    from exam.photos import examine_photos
+    try:
+        img = np.asarray(Image.open(TEST_IMAGE).convert("RGB"))
+    except PermissionError:
+        pytest.skip("reference photo not readable here")
+    r = examine_photos({"primary": img}, kb=kb)
+    o = r.photos[0].observation
+    assert o.status == "OK", o.refusal_detail
+    for e in ("R", "L"):
+        assert o.eyes[e].iris_radius_px and o.eyes[e].reflex_px is not None
+    assert r.photos[0].images.strip.startswith("data:image/jpeg;base64,")
+    assert r.cells[0].status == "OK"
+
+
+def test_api_needs_a_primary_photo():
+    from fastapi.testclient import TestClient
+    from main import app
+    r = TestClient(app).post("/exam/photos/analyse")
+    assert r.status_code == 422 and "primary" in r.json()["detail"]

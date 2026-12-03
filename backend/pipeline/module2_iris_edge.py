@@ -70,6 +70,7 @@ class IrisEdgeFit:
     radius: float
     n_points: int
     residual: float            # median |distance − radius| of kept edge points, pixels
+    points: Optional[np.ndarray] = None   # (n_points, 2) kept edge points, for drawing
 
 
 EDGE_CHANNELS = ("luma", "green", "blue", "green_blue", "red")
@@ -169,7 +170,8 @@ def fit_iris_edge(
             return None
     cx, cy, r = _fit_circle(arr)
     res = np.abs(np.hypot(arr[:, 0] - cx, arr[:, 1] - cy) - r)
-    return IrisEdgeFit(centre=(cx + x0, cy + y0), radius=r, n_points=len(arr), residual=float(np.median(res)))
+    return IrisEdgeFit(centre=(cx + x0, cy + y0), radius=r, n_points=len(arr), residual=float(np.median(res)),
+                       points=arr + np.array([x0, y0], dtype=float))
 
 
 def _accept(fit: Optional[IrisEdgeFit], centre_hint: Tuple[float, float], radius_hint: float) -> Optional[str]:

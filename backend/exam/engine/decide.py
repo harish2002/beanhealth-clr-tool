@@ -108,8 +108,15 @@ class Quantity:
 
     @staticmethod
     def diff(name: str, a: Measured, b: Measured, unit: str, sign: float = 1.0) -> "Quantity":
-        """sign·(a − b), errors added in quadrature."""
-        return Quantity(name, sign * (a.value - b.value), math.hypot(a.error, b.error), unit,
+        """
+        sign·(a − b). Errors add in quadrature, less the covariance of the
+        parts the two values share (Measured.shared): a ratio or offset
+        error that moves both cells together largely cancels in their
+        difference. Values without shared parts combine as independent.
+        """
+        cov = sum(a.shared[k] * b.shared[k] for k in a.shared.keys() & b.shared.keys())
+        var = max(a.error ** 2 + b.error ** 2 - 2.0 * cov, 1e-12)
+        return Quantity(name, sign * (a.value - b.value), math.sqrt(var), unit,
                         lowest_confidence([a.confidence, b.confidence]))
 
     def evidence(self, threshold: Optional[float] = None, threshold_id: Optional[str] = None,
