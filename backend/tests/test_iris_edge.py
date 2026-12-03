@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import pytest
 
-from pipeline.module2_iris_edge import fit_iris_edge, refine_with_iris_edge
+from pipeline.module2_iris_edge import edge_image, fit_iris_edge, refine_with_iris_edge
 from pipeline.module2_pupil import PupilResult
 from pipeline.module3_clr import detect_clr
 from pipeline.module5_asymmetry import compute_asymmetry_and_angle
@@ -60,6 +60,30 @@ class TestFit:
     def test_no_edge_returns_none(self):
         gray = np.full((240, 320), 120, np.uint8)
         assert fit_iris_edge(gray, (160.0, 120.0), 40.0) is None
+
+
+class TestEdgeImage:
+
+    def test_channels(self):
+        rgb = np.zeros((2, 2, 3), np.uint8)
+        rgb[..., 0], rgb[..., 1], rgb[..., 2] = 200, 100, 50
+        assert edge_image(rgb, "red")[0, 0] == 200
+        assert edge_image(rgb, "green")[0, 0] == 100
+        assert edge_image(rgb, "blue")[0, 0] == 50
+        assert edge_image(rgb, "green_blue")[0, 0] == 75
+        assert edge_image(rgb, "luma")[0, 0] == cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)[0, 0]
+
+    def test_unknown_channel_is_refused(self):
+        with pytest.raises(ValueError):
+            edge_image(np.zeros((2, 2, 3), np.uint8), "infrared")
+
+    @pytest.mark.parametrize("channel", ["luma", "green", "blue", "green_blue", "red"])
+    def test_every_channel_finds_a_brown_iris(self, channel):
+        img = np.full((240, 320, 3), (225, 222, 218), np.uint8)              # off-white sclera
+        cv2.circle(img, (161, 119), 40, (70, 40, 25), -1, cv2.LINE_AA)       # brown iris
+        img = cv2.GaussianBlur(img, (0, 0), 1.0)
+        fit = fit_iris_edge(edge_image(img, channel), (156.0, 122.0), 37.0)
+        assert fit is not None and math.hypot(fit.centre[0] - 161, fit.centre[1] - 119) < 0.7
 
 
 class TestRefine:

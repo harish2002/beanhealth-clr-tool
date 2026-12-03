@@ -212,6 +212,11 @@ IRIS_EDGE_HIGH_RESIDUAL       = 0.025        # at or under this, the centre is H
 IRIS_EDGE_RADIUS_RANGE        = (0.7, 1.4)   # fitted radius / landmark radius
 IRIS_EDGE_MAX_CENTRE_SHIFT    = 0.5          # fitted centre to landmark centre, fraction of radius
 IRIS_EDGE_MAX_RADIUS_MISMATCH = 0.15         # |r_left − r_right| / larger: beyond this one edge is hidden
+# Image the edge is traced on: luma | green | blue | green_blue | red.
+# Re-crop test on the 5 clinic photos (2026-12-03, tools/iris_edge_stability.py):
+# mean scatter luma 0.62, green 0.54, blue 0.60, green_blue 0.61, red 0.51 PD —
+# no channel is meaningfully steadier, so the default stays luma.
+IRIS_EDGE_CHANNEL             = "luma"
 
 # Module 3 — filter ④ when the centre comes from the iris edge.
 # The corneal reflex lies on the cornea, inside the iris circle. 1.0 radius

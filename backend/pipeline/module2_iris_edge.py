@@ -47,6 +47,7 @@ from pipeline.module1_detection import EyeDetectionResult
 from pipeline.module2_pupil import CONFIDENCE_HIGH, CONFIDENCE_LOW, CONFIDENCE_MEDIUM, PupilResult
 from utils.constants import (
     IRIS_EDGE_ARC_DEG,
+    IRIS_EDGE_CHANNEL,
     IRIS_EDGE_HIGH_RESIDUAL,
     IRIS_EDGE_MAX_CENTRE_SHIFT,
     IRIS_EDGE_MAX_RADIUS_MISMATCH,
@@ -69,6 +70,36 @@ class IrisEdgeFit:
     radius: float
     n_points: int
     residual: float            # median |distance − radius| of kept edge points, pixels
+
+
+EDGE_CHANNELS = ("luma", "green", "blue", "green_blue", "red")
+
+
+def edge_image(rgb: np.ndarray, channel: str = IRIS_EDGE_CHANNEL) -> np.ndarray:
+    """
+    The single-channel image the iris edge is traced on.
+
+    A brown iris reflects much red light, so in red it is nearly as pale as
+    the sclera; in green and blue it is dark against it. Choosing a channel
+    changes no pixel values, so the edge is not moved the way a sharpening
+    or contrast filter would move it.
+
+    Args:
+        rgb:     RGB image (uint8).
+        channel: one of EDGE_CHANNELS. "luma" is the usual grey mix
+                 (≈ 0.30 R + 0.59 G + 0.11 B).
+    """
+    if channel == "luma":
+        return cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    if channel == "red":
+        return np.ascontiguousarray(rgb[..., 0])
+    if channel == "green":
+        return np.ascontiguousarray(rgb[..., 1])
+    if channel == "blue":
+        return np.ascontiguousarray(rgb[..., 2])
+    if channel == "green_blue":
+        return ((rgb[..., 1].astype(np.uint16) + rgb[..., 2]) // 2).astype(np.uint8)
+    raise ValueError(f"unknown iris-edge channel {channel!r}; expected one of {EDGE_CHANNELS}")
 
 
 def _fit_circle(pts: np.ndarray) -> Tuple[float, float, float]:
@@ -161,12 +192,14 @@ def refine_with_iris_edge(
     scale: float,
     detection: EyeDetectionResult,
     pupil_result: PupilResult,
+    channel: str = IRIS_EDGE_CHANNEL,
 ) -> PupilResult:
     """
     Re-centre both eyes on their fitted iris edge.
 
     Args:
         full_img:     RGB photo at the resolution the edge is traced on.
+        channel:      which colour channel to trace on (see edge_image).
         scale:        full_img pixels per working-image pixel (≥ 1). Module 1's
                       crop boxes and landmarks are in the working image.
         detection:    Module 1 output (crop boxes, iris landmarks).
@@ -181,7 +214,7 @@ def refine_with_iris_edge(
     Raises:
         PupilError("iris_edge_not_found_{eye}") or PupilError("iris_size_mismatch").
     """
-    gray = cv2.cvtColor(full_img, cv2.COLOR_RGB2GRAY)
+    gray = edge_image(full_img, channel)
     fits = {}
     for eye in ("left", "right"):
         box = getattr(detection, f"{eye}_crop_box")
