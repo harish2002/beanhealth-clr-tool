@@ -64,7 +64,11 @@ Ductions and muscle actions (eyes move, head still — Kang 2022)
 Each eye's excursion is its iris centre's movement against its own canthi
 from the primary photo, in mm. A duction is the eye's excursion along the
 asked direction over its yoke's in the same photo (1 = equal); the error is
-photo_excursion_error_mm propagated through the ratio. Every muscle's
+photo_excursion_error_mm propagated through the ratio. When the iris edge
+could not be traced in either photo of the pair (lid shading, the iris tucked
+into a corner — common in exactly these photos), both are read from the
+face-mesh iris landmarks instead, with photo_landmark_excursion_error_mm, at
+LOW confidence: shown, never referred on. Every muscle's
 action is read the same way in its own field of action (horizontal recti
 on the horizontal axis, cyclovertical muscles on the vertical), against its
 yoke — the photographic counterpart of version grading.
@@ -132,6 +136,7 @@ class PhotoKB:
         self.kappa_pop_mm = v("kappa_population_nasal_mm")
         self.kappa_max_mm = v("kappa_plausible_max_offset_mm")
         self.orbit_tolerance_mm = v("photo_orbit_consistency_mm")
+        self.landmark_excursion_mm = v("photo_landmark_excursion_error_mm")
         self.excursion_mm = v("photo_excursion_error_mm")
         self.rotation_radius_mm = v("globe_limbus_rotation_radius_mm")
         self.head_still_deg = v("photo_head_still_tolerance_deg")
@@ -319,19 +324,52 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
 # Excursions, ductions, muscle actions
 # ─────────────────────────────────────────────────────────────
 
+Positions = Dict[str, Tuple[float, float]]
+
+
+def orbit_positions(o: Optional[PhotoObservation], primary: Optional[PhotoObservation]
+                    ) -> Optional[Tuple[str, Positions, Positions]]:
+    """
+    Each eye's (right, up) position between its eye corners in the gaze photo
+    and in the primary photo, read the same way in both: from the traced iris
+    edges when both photos were measured, else from the face-mesh iris
+    landmarks (the edge is often hidden in exactly the eccentric photos that
+    test a muscle). None when neither is available.
+    """
+    if o is None or primary is None or not o.eyes or not primary.eyes:
+        return None
+
+    def read(obs: PhotoObservation, right: str, up: str) -> Optional[Positions]:
+        out = {}
+        for e in EYES:
+            eye = obs.eyes.get(e)                                          # type: ignore[call-overload]
+            x, y = (getattr(eye, right), getattr(eye, up)) if eye is not None else (None, None)
+            if x is None or y is None:
+                return None
+            out[e] = (float(x), float(y))
+        return out
+
+    if _ok(o) and _ok(primary):
+        a, p = read(o, "in_orbit_right_mm", "in_orbit_up_mm"), read(primary, "in_orbit_right_mm", "in_orbit_up_mm")
+        if a is not None and p is not None:
+            return "iris_edge", a, p
+    a = read(o, "landmark_in_orbit_right_mm", "landmark_in_orbit_up_mm")
+    p = read(primary, "landmark_in_orbit_right_mm", "landmark_in_orbit_up_mm")
+    if a is not None and p is not None:
+        return "face_mesh", a, p
+    return None
+
+
 def label_check(o: PhotoObservation, primary: Optional[PhotoObservation], kb: PhotoKB) -> List[str]:
     """Flags for a gaze photo whose eyes did not move the way its label says."""
-    if not _ok(o) or not _ok(primary) or o.position not in GAZE_DIRECTION or o.position == "primary":
+    if o.position not in GAZE_DIRECTION or o.position == "primary":
         return []
-    assert primary is not None
+    pos = orbit_positions(o, primary)
+    if pos is None:
+        return []
+    _, now, before = pos
     ux, uy = GAZE_DIRECTION[o.position]
-    along = []
-    for e in EYES:
-        a, p = o.eyes[e], primary.eyes[e]
-        if a.in_orbit_right_mm is None or p.in_orbit_right_mm is None:
-            return []
-        along.append((a.in_orbit_right_mm - p.in_orbit_right_mm) * ux +
-                     (a.in_orbit_up_mm - p.in_orbit_up_mm) * uy)          # type: ignore[operator]
+    along = [(now[e][0] - before[e][0]) * ux + (now[e][1] - before[e][1]) * uy for e in EYES]
     mean = sum(along) / 2.0
     if mean <= -kb.min_excursion_mm:
         return ["gaze_opposite_to_label"]
@@ -342,16 +380,17 @@ def label_check(o: PhotoObservation, primary: Optional[PhotoObservation], kb: Ph
 
 def excursion(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], kb: PhotoKB,
               position: str) -> GazeExcursion:
-    if not _ok(o) or not _ok(primary):
+    pos = orbit_positions(o, primary)
+    if pos is None:
         return GazeExcursion(position=position, status="NOT_READ",
                              reason="not_uploaded" if o is None else "photo_not_measured")
     assert o is not None and primary is not None
+    source, now, before = pos
     ux, uy = GAZE_DIRECTION[position]
     eyes: Dict[str, EyeExcursion] = {}
     for e in EYES:
-        a, p = o.eyes[e], primary.eyes[e]
-        dx = float(a.in_orbit_right_mm) - float(p.in_orbit_right_mm)     # type: ignore[arg-type]
-        dy = float(a.in_orbit_up_mm) - float(p.in_orbit_up_mm)          # type: ignore[arg-type]
+        dx = now[e][0] - before[e][0]
+        dy = now[e][1] - before[e][1]
         along = dx * ux + dy * uy
         s = max(-1.0, min(1.0, along / kb.rotation_radius_mm))
         eyes[e] = EyeExcursion(right_mm=dx, up_mm=dy, along_mm=along, degrees=math.degrees(math.asin(s)))
@@ -364,16 +403,18 @@ def excursion(o: Optional[PhotoObservation], primary: Optional[PhotoObservation]
     elif change is not None and change > kb.head_still_deg:
         reason = "head_moved"
     return GazeExcursion(position=position, status="NOT_READ" if reason else "OK", reason=reason,
-                         eyes=eyes, head_change_deg=change)               # type: ignore[arg-type]
+                         eyes=eyes, head_change_deg=change, source=source)  # type: ignore[arg-type]
 
 
-def _ratio(a: float, b: float, kb: PhotoKB) -> Optional[Measured]:
+def _ratio(a: float, b: float, kb: PhotoKB, source: Optional[str] = "iris_edge") -> Optional[Measured]:
     """a / b with the excursion error on both, or None when the yoke barely moved."""
     if b < kb.min_excursion_mm:
         return None
     f = a / b
-    err = math.sqrt(kb.excursion_mm ** 2 + (f * kb.excursion_mm) ** 2) / b
-    return Measured(value=f, error=max(err, 1e-6), confidence="MODERATE")
+    # Face-mesh positions carry a larger error and are LOW confidence: shown, never referred on.
+    e_mm, conf = (kb.landmark_excursion_mm, "LOW") if source == "face_mesh" else (kb.excursion_mm, "MODERATE")
+    err = math.sqrt(e_mm ** 2 + (f * e_mm) ** 2) / b
+    return Measured(value=f, error=max(err, 1e-6), confidence=conf)      # type: ignore[arg-type]
 
 
 def ductions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> Dict[str, Dict[DuctionDirection, Measured]]:
@@ -383,7 +424,7 @@ def ductions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> Dict[str, Dic
             g = excursions.get(gaze)
             if g is None or g.status != "OK":
                 continue
-            m = _ratio(g.eyes[e].along_mm, g.eyes[fellow(e)].along_mm, kb)
+            m = _ratio(g.eyes[e].along_mm, g.eyes[fellow(e)].along_mm, kb, g.source)
             if m is not None:
                 out[e][direction] = m                                    # type: ignore[index]
     return out
@@ -411,7 +452,7 @@ def muscle_actions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> List[Mu
             def comp(x: str) -> float:
                 ex = g.eyes[x]                                            # type: ignore[union-attr]
                 return ex.right_mm * math.copysign(1, ux) if axis == "horizontal" else ex.up_mm * math.copysign(1, uy)
-            r = _ratio(comp(eye), comp(fellow(eye)), kb)
+            r = _ratio(comp(eye), comp(fellow(eye)), kb, g.source)
             if r is None:
                 out.append(MuscleAction(**base, state="NOT_READ",                                       # type: ignore[arg-type]
                                         detail=f"the yoke eye moved too little in {gaze} gaze to compare"))
@@ -430,7 +471,8 @@ def muscle_actions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> List[Mu
             else:
                 state, word = "INCONCLUSIVE", "beyond the limit but within k × error"
             out.append(MuscleAction(**base, ratio=r, state=state,                                       # type: ignore[arg-type]
-                                    detail=f"{eye} excursion {r.value:.2f} ± {r.error:.2f} × the yoke's ({word})"))
+                                    detail=(f"{eye} excursion {r.value:.2f} ± {r.error:.2f} × the yoke's ({word})"
+                                            + (" — face-mesh iris, LOW confidence" if g.source == "face_mesh" else ""))))
     return out
 
 
@@ -510,7 +552,8 @@ def apply_label_checks(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Dict
     out = {}
     for pos, o in photos.items():
         extra = label_check(o, primary, kb) if pos in GAZE_DIRECTION else []
-        if _ok(o) and _ok(primary) and pos != "primary":
+        # Any photo with a face is checked: its eye movement may still be read from the face mesh.
+        if o.eyes and primary is not None and primary.eyes and pos != "primary":
             change = head_change_deg(o, primary)                          # type: ignore[arg-type]
             if change is not None and change > kb.head_still_deg and not pos.startswith("tilt"):
                 extra.append("head_moved")

@@ -1,0 +1,914 @@
+{
+ "_note": "Measurements only (no image) from a straight-eyed adult's 9Gaze composite taken in daylight without flash, 2026-12-05. It read 109.8 PD esotropia and an URGENT referral before the kappa check. Lid contours removed.",
+ "observations": {
+  "primary": {
+   "position": "primary",
+   "status": "OK",
+   "refusal": null,
+   "refusal_detail": null,
+   "width_px": 449,
+   "height_px": 454,
+   "head_pose": {
+    "yaw_deg": -4.564703047917082,
+    "pitch_deg": -15.263730432446122,
+    "roll_deg": 0.3345952943161807
+   },
+   "roll_deg": -0.35685065492639423,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      103.24501013755798,
+      230.63588166236877
+     ],
+     "landmark_radius_px": 23.497399428945705,
+     "iris_centre_px": [
+      102.33853502708304,
+      227.8425586182331
+     ],
+     "iris_radius_px": 23.75036376950784,
+     "edge_points": 74,
+     "edge_residual_px": 0.20378561961935837,
+     "edge_refusal": null,
+     "reflex_px": [
+      88.00665926748057,
+      221.61931187569368
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.24210155498258934,
+     "reflex_nasal_mm": -3.4603183766961427,
+     "reflex_down_mm": -1.52823883491209,
+     "canthi_px": [
+      [
+       48.97671091556549,
+       228.24124193191528
+      ],
+      [
+       168.21310487389565,
+       241.62539911270142
+      ]
+     ],
+     "in_orbit_right_mm": 1.6967178783861365,
+     "in_orbit_up_mm": 1.5370108284125819,
+     "landmark_in_orbit_right_mm": 1.418298150110898,
+     "landmark_in_orbit_up_mm": 0.899019285272065,
+     "fissure_height_mm": 10.323180174014643,
+     "scleral_show_mm": -1.0379770807769495,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      364.45444416999817,
+      226.09364759922028
+     ],
+     "landmark_radius_px": 23.885361145781975,
+     "iris_centre_px": [
+      364.10803147048586,
+      223.98750953446557
+     ],
+     "iris_radius_px": 24.09227575589192,
+     "edge_points": 66,
+     "edge_residual_px": 0.3664455656161838,
+     "edge_refusal": null,
+     "reflex_px": [
+      349.8214849921011,
+      220.02053712480253
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.23866570589927774,
+     "reflex_nasal_mm": 3.4037458512097283,
+     "reflex_down_mm": -0.9679981821142607,
+     "canthi_px": [
+      [
+       303.27013498544693,
+       239.92676186561584
+      ],
+      [
+       415.50784516334534,
+       225.958376288414
+      ]
+     ],
+     "in_orbit_right_mm": -1.381605198311038,
+     "in_orbit_up_mm": 1.981808013177243,
+     "landmark_in_orbit_right_mm": -1.413711355266371,
+     "landmark_in_orbit_up_mm": 1.4855410316096582,
+     "fissure_height_mm": 10.077742578718759,
+     "scleral_show_mm": -1.8403698855188946,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding",
+    "pupil_not_found_R",
+    "pupil_not_found_L"
+   ]
+  },
+  "right": {
+   "position": "right",
+   "status": "REFUSED",
+   "refusal": "iris_size_mismatch",
+   "refusal_detail": "The two irises differ in size by 47%; part of one iris edge is hidden, so neither centre can be trusted.",
+   "width_px": 449,
+   "height_px": 454,
+   "head_pose": {
+    "yaw_deg": -1.7259504373411072,
+    "pitch_deg": -5.847671882991012,
+    "roll_deg": -1.1835556621355
+   },
+   "roll_deg": 2.120904382782152,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      78.3374764919281,
+      221.7647276520729
+     ],
+     "landmark_radius_px": 16.741764107250667,
+     "iris_centre_px": [
+      80.00389849676277,
+      223.1604436361569
+     ],
+     "iris_radius_px": 12.052860237151904,
+     "edge_points": 54,
+     "edge_residual_px": 0.49030431527192775,
+     "edge_refusal": null,
+     "reflex_px": null,
+     "reflex_refusal": "no_reflex_right",
+     "mm_per_px": 0.47706518509823254,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       59.92880153656006,
+       220.04661756753922
+      ],
+      [
+       166.17450827360153,
+       236.35522711277008
+      ]
+     ],
+     "in_orbit_right_mm": 15.948251383055867,
+     "in_orbit_up_mm": -0.01523967985000034,
+     "landmark_in_orbit_right_mm": 12.12002909170403,
+     "landmark_in_orbit_up_mm": 0.37600508282236234,
+     "fissure_height_mm": 12.220365476461152,
+     "scleral_show_mm": 1.0682066197121647,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      327.1608811020851,
+      227.28118777275085
+     ],
+     "landmark_radius_px": 19.64183759795288,
+     "iris_centre_px": [
+      318.07035233929906,
+      230.75766848130493
+     ],
+     "iris_radius_px": 22.550043093312713,
+     "edge_points": 39,
+     "edge_residual_px": 0.20173257828722058,
+     "edge_refusal": null,
+     "reflex_px": [
+      321.6378205128205,
+      223.6698717948718
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.2549884262396457,
+     "reflex_nasal_mm": -0.842154589598721,
+     "reflex_down_mm": -1.839733136829946,
+     "canthi_px": [
+      [
+       301.8886766433716,
+       238.6214326620102
+      ],
+      [
+       395.5542873740196,
+       232.47606480121613
+      ]
+     ],
+     "in_orbit_right_mm": 7.718934253512922,
+     "in_orbit_up_mm": 1.7307331741754441,
+     "landmark_in_orbit_right_mm": 6.13971030111692,
+     "landmark_in_orbit_up_mm": 2.8282940089226267,
+     "fissure_height_mm": 5.654768641980229,
+     "scleral_show_mm": -3.005130389985318,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding"
+   ]
+  },
+  "left": {
+   "position": "left",
+   "status": "REFUSED",
+   "refusal": "iris_size_mismatch",
+   "refusal_detail": "The two irises differ in size by 20%; part of one iris edge is hidden, so neither centre can be trusted.",
+   "width_px": 449,
+   "height_px": 454,
+   "head_pose": {
+    "yaw_deg": -5.965648975852351,
+    "pitch_deg": -8.220784764527505,
+    "roll_deg": -0.28639283394678605
+   },
+   "roll_deg": -0.28630474602265665,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      153.0380681157112,
+      212.09276401996613
+     ],
+     "landmark_radius_px": 26.048941183423263,
+     "iris_centre_px": [
+      157.70022208303828,
+      212.18688386231094
+     ],
+     "iris_radius_px": 27.58224820695772,
+     "edge_points": 42,
+     "edge_residual_px": 0.23124477382175357,
+     "edge_refusal": null,
+     "reflex_px": null,
+     "reflex_refusal": "no_reflex_right",
+     "mm_per_px": 0.20846741559484416,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       76.70701375603676,
+       210.9779657125473
+      ],
+      [
+       201.63095611333847,
+       225.06703960895538
+      ]
+     ],
+     "in_orbit_right_mm": -3.7024840101534906,
+     "in_orbit_up_mm": 1.6418194933211105,
+     "landmark_in_orbit_right_mm": -2.8954603538543986,
+     "landmark_in_orbit_up_mm": 1.6437723614457804,
+     "fissure_height_mm": 7.978821912207302,
+     "scleral_show_mm": -2.1941161917501084,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      424.13417106866837,
+      209.93050014972687
+     ],
+     "landmark_radius_px": 21.036746571714836,
+     "iris_centre_px": [
+      425.1597785070135,
+      211.03848357273188
+     ],
+     "iris_radius_px": 21.981199127986386,
+     "edge_points": 44,
+     "edge_residual_px": 0.5621334977260464,
+     "edge_refusal": null,
+     "reflex_px": [
+      428.759765625,
+      209.20703125
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.2615871848719627,
+     "reflex_nasal_mm": -0.9440926948582438,
+     "reflex_down_mm": -0.47437280551626526,
+     "canthi_px": [
+      [
+       340.0796641111374,
+       221.80940699577332
+      ],
+      [
+       441.7386727333069,
+       209.15390175580978
+      ]
+     ],
+     "in_orbit_right_mm": -9.034474564520137,
+     "in_orbit_up_mm": 0.046548682532740915,
+     "landmark_in_orbit_right_mm": -9.199309914484942,
+     "landmark_in_orbit_up_mm": 0.3837961652388279,
+     "fissure_height_mm": 5.884196078320829,
+     "scleral_show_mm": -3.4137476398099555,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding"
+   ]
+  },
+  "up": {
+   "position": "up",
+   "status": "OK",
+   "refusal": null,
+   "refusal_detail": null,
+   "width_px": 449,
+   "height_px": 453,
+   "head_pose": {
+    "yaw_deg": -3.72735992349005,
+    "pitch_deg": -3.967121746408319,
+    "roll_deg": 0.8718233478256999
+   },
+   "roll_deg": -1.876357668248183,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      94.48055976629257,
+      201.3183380663395
+     ],
+     "landmark_radius_px": 24.803137928596875,
+     "iris_centre_px": [
+      90.87187466592553,
+      195.18700366567035
+     ],
+     "iris_radius_px": 27.177246124480277,
+     "edge_points": 56,
+     "edge_residual_px": 0.9168551553916373,
+     "edge_refusal": null,
+     "reflex_px": [
+      80.02869066249347,
+      203.53468961919666
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.21157404888130327,
+     "reflex_nasal_mm": -2.3507350114225525,
+     "reflex_down_mm": 1.6900903561407403,
+     "canthi_px": [
+      [
+       42.9251968562603,
+       207.52075096964836
+      ],
+      [
+       163.61209002137184,
+       213.14671486616135
+      ]
+     ],
+     "in_orbit_right_mm": 2.769216163929364,
+     "in_orbit_up_mm": 3.0790445907066837,
+     "landmark_in_orbit_right_mm": 2.1324140380192755,
+     "landmark_in_orbit_up_mm": 1.992863065612671,
+     "fissure_height_mm": 9.853264359267115,
+     "scleral_show_mm": -2.0462400993158325,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      396.9751060605049,
+      197.9219366312027
+     ],
+     "landmark_radius_px": 24.37257197491845,
+     "iris_centre_px": [
+      396.43727464131484,
+      197.13473454368125
+     ],
+     "iris_radius_px": 24.449951003903607,
+     "edge_points": 43,
+     "edge_residual_px": 0.4740842863855086,
+     "edge_refusal": null,
+     "reflex_px": [
+      376.8667255075022,
+      202.92144748455428
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.23517429540378107,
+     "reflex_nasal_mm": 4.644581479007775,
+     "reflex_down_mm": 1.2094581915722307,
+     "canthi_px": [
+      [
+       337.4558975696564,
+       214.77289447188377
+      ],
+      [
+       445.41016805171967,
+       194.33520984649658
+      ]
+     ],
+     "in_orbit_right_mm": -1.4808923432528358,
+     "in_orbit_up_mm": 1.4954665140230694,
+     "landmark_in_orbit_right_mm": -1.5757190956034803,
+     "landmark_in_orbit_up_mm": 1.2941357371242745,
+     "fissure_height_mm": 10.688473728847772,
+     "scleral_show_mm": -0.3869499618657488,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding",
+    "ambiguous_reflex_R",
+    "pupil_not_found_R",
+    "ambiguous_reflex_L",
+    "pupil_not_found_L"
+   ]
+  },
+  "down": {
+   "position": "down",
+   "status": "REFUSED",
+   "refusal": "iris_edge_not_found",
+   "refusal_detail": "The iris edge could not be traced (right eye: edge points scatter 0.154 r from the circle; left eye: too few edge points).",
+   "width_px": 449,
+   "height_px": 446,
+   "head_pose": {
+    "yaw_deg": 0.05935194749205023,
+    "pitch_deg": -5.845532820275026,
+    "roll_deg": -3.595539057261526
+   },
+   "roll_deg": 3.4549102536424927,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      96.53738349676132,
+      243.94658613204956
+     ],
+     "landmark_radius_px": 24.821205353195097,
+     "iris_centre_px": null,
+     "iris_radius_px": null,
+     "edge_points": 0,
+     "edge_residual_px": null,
+     "edge_refusal": "edge points scatter 0.154 r from the circle",
+     "reflex_px": null,
+     "reflex_refusal": null,
+     "mm_per_px": null,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       34.995754182338715,
+       227.06781578063965
+      ],
+      [
+       144.3266110420227,
+       239.93343114852905
+      ]
+     ],
+     "in_orbit_right_mm": null,
+     "in_orbit_up_mm": null,
+     "landmark_in_orbit_right_mm": -1.8648126747610279,
+     "landmark_in_orbit_up_mm": -2.21713139678557,
+     "fissure_height_mm": null,
+     "scleral_show_mm": null,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      325.3132526874542,
+      250.2109341621399
+     ],
+     "landmark_radius_px": 19.495269712269998,
+     "iris_centre_px": null,
+     "iris_radius_px": null,
+     "edge_points": 0,
+     "edge_residual_px": null,
+     "edge_refusal": "too few edge points",
+     "reflex_px": null,
+     "reflex_refusal": null,
+     "mm_per_px": null,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       284.0088235139847,
+       249.97888040542603
+      ],
+      [
+       377.8125587105751,
+       247.76460886001587
+      ]
+     ],
+     "in_orbit_right_mm": null,
+     "in_orbit_up_mm": null,
+     "landmark_in_orbit_right_mm": 1.6597885977896134,
+     "landmark_in_orbit_up_mm": -0.3559151472585066,
+     "fissure_height_mm": null,
+     "scleral_show_mm": null,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding"
+   ]
+  },
+  "up_right": {
+   "position": "up_right",
+   "status": "OK",
+   "refusal": null,
+   "refusal_detail": null,
+   "width_px": 449,
+   "height_px": 454,
+   "head_pose": {
+    "yaw_deg": 2.9184904169138384,
+    "pitch_deg": 2.094028863866508,
+    "roll_deg": 3.2647163203724054
+   },
+   "roll_deg": -3.424880007146155,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      75.47767609357834,
+      208.82582771778107
+     ],
+     "landmark_radius_px": 17.728927183163,
+     "iris_centre_px": [
+      71.72599965455728,
+      201.7332436782279
+     ],
+     "iris_radius_px": 21.189013172756905,
+     "edge_points": 39,
+     "edge_residual_px": 0.47286148733904554,
+     "edge_refusal": null,
+     "reflex_px": [
+      71.29419410745234,
+      207.68587521663778
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.27136705013676043,
+     "reflex_nasal_mm": -0.21346915317523757,
+     "reflex_down_mm": 1.6054628352832578,
+     "canthi_px": [
+      [
+       41.010835349559784,
+       219.7484451532364
+      ],
+      [
+       158.05238795280457,
+       221.83147621154785
+      ]
+     ],
+     "in_orbit_right_mm": 7.636354271809661,
+     "in_orbit_up_mm": 5.03627704592948,
+     "landmark_in_orbit_right_mm": 7.869194926150069,
+     "landmark_in_orbit_up_mm": 3.7408753202261735,
+     "fissure_height_mm": 10.973736132510808,
+     "scleral_show_mm": -3.457893849791211,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      322.77329248189926,
+      196.476846575737
+     ],
+     "landmark_radius_px": 22.705415452359254,
+     "iris_centre_px": [
+      319.87979519832294,
+      193.86829194035835
+     ],
+     "iris_radius_px": 23.41694042591123,
+     "edge_points": 42,
+     "edge_residual_px": 0.4066800436013196,
+     "edge_refusal": null,
+     "reflex_px": [
+      318.69056603773583,
+      198.91132075471697
+     ],
+     "reflex_refusal": null,
+     "mm_per_px": 0.24554873076576353,
+     "reflex_nasal_mm": 0.36546857185669857,
+     "reflex_down_mm": 1.2186528273977915,
+     "canthi_px": [
+      [
+       285.49652487039566,
+       215.89113569259644
+      ],
+      [
+       396.36606776714325,
+       198.48159682750702
+      ]
+     ],
+     "in_orbit_right_mm": 4.599294808596735,
+     "in_orbit_up_mm": 4.032523335635735,
+     "landmark_in_orbit_right_mm": 4.122011222487812,
+     "landmark_in_orbit_up_mm": 3.3926183117551036,
+     "fissure_height_mm": 10.016217400313664,
+     "scleral_show_mm": -2.624444463127135,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding",
+    "ambiguous_reflex_R",
+    "pupil_not_found_R",
+    "pupil_not_found_L"
+   ]
+  },
+  "up_left": {
+   "position": "up_left",
+   "status": "REFUSED",
+   "refusal": "iris_size_mismatch",
+   "refusal_detail": "The two irises differ in size by 18%; part of one iris edge is hidden, so neither centre can be trusted.",
+   "width_px": 449,
+   "height_px": 454,
+   "head_pose": {
+    "yaw_deg": -3.3135198492836344,
+    "pitch_deg": 3.2671594504422794,
+    "roll_deg": 1.8312983298906063
+   },
+   "roll_deg": -2.3399408584173518,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      127.25272613763809,
+      190.51499938964844
+     ],
+     "landmark_radius_px": 22.225141907535267,
+     "iris_centre_px": [
+      128.03003931870165,
+      188.26743761899417
+     ],
+     "iris_radius_px": 24.22674177513549,
+     "edge_points": 43,
+     "edge_residual_px": 0.7413960373177169,
+     "edge_refusal": null,
+     "reflex_px": null,
+     "reflex_refusal": "no_reflex_right",
+     "mm_per_px": 0.23734103633784417,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       55.38684856891632,
+       203.92226433753967
+      ],
+      [
+       173.34505701065063,
+       208.95378589630127
+      ]
+     ],
+     "in_orbit_right_mm": -3.056313718512862,
+     "in_orbit_up_mm": 4.446915037430818,
+     "landmark_in_orbit_right_mm": -3.15542573714228,
+     "landmark_in_orbit_up_mm": 4.257882687582691,
+     "fissure_height_mm": 8.940636362354018,
+     "scleral_show_mm": -2.741062744146963,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      394.4088201522827,
+      181.5420024394989
+     ],
+     "landmark_radius_px": 20.968861846259266,
+     "iris_centre_px": [
+      392.3813172740478,
+      174.32171302893462
+     ],
+     "iris_radius_px": 19.76528092803772,
+     "edge_points": 33,
+     "edge_residual_px": 0.2932668080321861,
+     "edge_refusal": null,
+     "reflex_px": null,
+     "reflex_refusal": "no_reflex_left",
+     "mm_per_px": 0.29091415502440093,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       326.8637340068817,
+       201.935861825943
+      ],
+      [
+       428.35769414901733,
+       188.6817831993103
+      ]
+     ],
+     "in_orbit_right_mm": -5.0513964208508355,
+     "in_orbit_up_mm": 5.4976263992933845,
+     "landmark_in_orbit_right_mm": -5.056366470365892,
+     "landmark_in_orbit_up_mm": 3.146827508279462,
+     "fissure_height_mm": 12.278415669753707,
+     "scleral_show_mm": -3.3738300252744424,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding"
+   ]
+  },
+  "down_right": {
+   "position": "down_right",
+   "status": "REFUSED",
+   "refusal": "iris_edge_not_found",
+   "refusal_detail": "The iris edge could not be traced (right eye: centre 0.64 r from the landmark centre; left eye: too few edge points).",
+   "width_px": 449,
+   "height_px": 448,
+   "head_pose": {
+    "yaw_deg": -1.8679240260153303,
+    "pitch_deg": -3.1525011613306115,
+    "roll_deg": -0.599369461606646
+   },
+   "roll_deg": 1.241651573175522,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      102.22715419530869,
+      238.61863946914673
+     ],
+     "landmark_radius_px": 17.060757434589508,
+     "iris_centre_px": null,
+     "iris_radius_px": null,
+     "edge_points": 0,
+     "edge_residual_px": null,
+     "edge_refusal": "centre 0.64 r from the landmark centre",
+     "reflex_px": null,
+     "reflex_refusal": null,
+     "mm_per_px": null,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       68.36674481630325,
+       234.90297293663025
+      ],
+      [
+       170.56496024131775,
+       245.07446336746216
+      ]
+     ],
+     "in_orbit_right_mm": null,
+     "in_orbit_up_mm": null,
+     "landmark_in_orbit_right_mm": 5.8271393938909615,
+     "landmark_in_orbit_up_mm": -0.11591816718958571,
+     "fissure_height_mm": null,
+     "scleral_show_mm": null,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      331.72552716732025,
+      238.42561173439026
+     ],
+     "landmark_radius_px": 21.00544584628132,
+     "iris_centre_px": null,
+     "iris_radius_px": null,
+     "edge_points": 0,
+     "edge_residual_px": null,
+     "edge_refusal": "too few edge points",
+     "reflex_px": null,
+     "reflex_refusal": null,
+     "mm_per_px": null,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       300.63286370038986,
+       244.99470019340515
+      ],
+      [
+       393.36767280101776,
+       241.94714093208313
+      ]
+     ],
+     "in_orbit_right_mm": null,
+     "in_orbit_up_mm": null,
+     "landmark_in_orbit_right_mm": 4.133666547719298,
+     "landmark_in_orbit_up_mm": 1.517686398122063,
+     "fissure_height_mm": null,
+     "scleral_show_mm": null,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding"
+   ]
+  },
+  "down_left": {
+   "position": "down_left",
+   "status": "REFUSED",
+   "refusal": "iris_edge_not_found",
+   "refusal_detail": "The iris edge could not be traced (left eye: too few edge points).",
+   "width_px": 449,
+   "height_px": 451,
+   "head_pose": {
+    "yaw_deg": -0.6406097713683028,
+    "pitch_deg": -4.906259557398788,
+    "roll_deg": -4.3564636401850425
+   },
+   "roll_deg": 3.6938057916023017,
+   "eyes": {
+    "R": {
+     "landmark_centre_px": [
+      144.23853105306625,
+      230.75317180156708
+     ],
+     "landmark_radius_px": 22.923300129665506,
+     "iris_centre_px": [
+      142.7269835815471,
+      239.42868666391192
+     ],
+     "iris_radius_px": 19.438047730679127,
+     "edge_points": 38,
+     "edge_residual_px": 0.6590839816840504,
+     "edge_refusal": null,
+     "reflex_px": null,
+     "reflex_refusal": "no_reflex_right",
+     "mm_per_px": 0.2958115999954439,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       78.95307484269142,
+       222.19514048099518
+      ],
+      [
+       183.77353966236115,
+       230.25986236333847
+      ]
+     ],
+     "in_orbit_right_mm": -3.6511661113217486,
+     "in_orbit_up_mm": -3.635689744772293,
+     "landmark_in_orbit_right_mm": -3.307142710611775,
+     "landmark_in_orbit_up_mm": -0.8841118526740881,
+     "fissure_height_mm": 7.337647929281142,
+     "scleral_show_mm": 1.2441670302259926,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    },
+    "L": {
+     "landmark_centre_px": [
+      384.57711040973663,
+      245.74107199907303
+     ],
+     "landmark_radius_px": 20.349259084361865,
+     "iris_centre_px": null,
+     "iris_radius_px": null,
+     "edge_points": 0,
+     "edge_residual_px": null,
+     "edge_refusal": "too few edge points",
+     "reflex_px": null,
+     "reflex_refusal": null,
+     "mm_per_px": null,
+     "reflex_nasal_mm": null,
+     "reflex_down_mm": null,
+     "canthi_px": [
+      [
+       313.0107731819153,
+       245.3503007888794
+      ],
+      [
+       413.8097946047783,
+       243.8130009174347
+      ]
+     ],
+     "in_orbit_right_mm": null,
+     "in_orbit_up_mm": null,
+     "landmark_in_orbit_right_mm": -5.975325062426748,
+     "landmark_in_orbit_up_mm": -0.41878110826072024,
+     "fissure_height_mm": null,
+     "scleral_show_mm": null,
+     "pupil_px": null,
+     "pupil_diameter_mm": null,
+     "upper_lid_px": [],
+     "lower_lid_px": []
+    }
+   },
+   "flags": [
+    "face_found_after_padding"
+   ]
+  }
+ }
+}

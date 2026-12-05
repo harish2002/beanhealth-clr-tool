@@ -151,7 +151,7 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
             suspected.append(SuspectedCause(
                 label=f"{EYE_WORD[eye].capitalize()} {a.name.lower()} {word}", structure=a.muscle,
                 nerve=a.nerve, eye=eye, basis=[f"{a.gaze} gaze: {a.detail}"],    # type: ignore[arg-type]
-                confidence="MODERATE", status="POSSIBLE"))
+                confidence=a.ratio.confidence, status="POSSIBLE"))
 
     ref = engine.referral
     if ref.decision == "REFER":

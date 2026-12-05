@@ -132,9 +132,15 @@ def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.nd
     hint = (float(iris[0, 0]), float(iris[0, 1]))
     hint_r = float(np.mean(np.hypot(*(iris[1:] - iris[0]).T)))
     aperture = aperture_for(points, eye)          # type: ignore[arg-type]
-    base = dict(landmark_centre_px=hint, landmark_radius_px=hint_r,
-                canthi_px=tuple(aperture.canthi),
-                upper_lid_px=_pts(points, UPPER_LID[eye]), lower_lid_px=_pts(points, LOWER_LID[eye]))
+    base: Dict[str, object] = dict(landmark_centre_px=hint, landmark_radius_px=hint_r,
+                                   canthi_px=tuple(aperture.canthi),
+                                   upper_lid_px=_pts(points, UPPER_LID[eye]), lower_lid_px=_pts(points, LOWER_LID[eye]))
+    if hint_r > 0:
+        # Eye-in-orbit from the face-mesh iris alone: needs no traced edge and no reflex.
+        lm_mm = iris_mm / (2.0 * hint_r)
+        lm_local = aperture.to_local(np.asarray([hint]))[0]
+        base["landmark_in_orbit_right_mm"] = -float(lm_local[0]) * lm_mm
+        base["landmark_in_orbit_up_mm"] = -float(lm_local[1]) * lm_mm
     fit: Optional[IrisEdgeFit] = fit_iris_edge(edge_gray, hint, hint_r)
     why = _accept(fit, hint, hint_r)
     trace = EyeTrace(edge_points=fit.points if fit is not None else None)

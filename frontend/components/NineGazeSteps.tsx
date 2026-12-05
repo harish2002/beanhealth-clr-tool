@@ -250,7 +250,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
       </Step>
 
       <Step n={5} title="Eye movements — ductions and muscle actions"
-            sub="Each eye's movement from the straight-ahead photo, measured as its iris centre against its own eye corners. A duction is that eye's movement over its partner's (yoke) in the same photo: 1.00 = equal. Each muscle is read in its own field of action, as in version grading.">
+            sub="Each eye's movement from the straight-ahead photo, measured as its iris centre against its own eye corners (the traced iris edge; the face-mesh iris, at LOW confidence, when the edge is hidden). A duction is that eye's movement over its partner's (yoke) in the same photo: 1.00 = equal. Each muscle is read in its own field of action, as in version grading.">
         <div className="grid lg:grid-cols-2 gap-5">
           <div className="grid grid-cols-3 gap-1.5">
             {EXAMINER_GRID.flat().map((pos) => {
@@ -265,6 +265,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
                       <p className="text-ink-400">{fmt(g.eyes.R.along_mm)} / {fmt(g.eyes.L.along_mm)} mm</p>
                     </>
                   ) : <p>–</p>}
+                  {g?.source === "face_mesh" && g.eyes.R && <p className="text-[10px] text-amber-700">face-mesh iris (edge not traced) · LOW</p>}
                   {g?.status !== "OK" && <p className="text-[10px] text-amber-700">{codeText(g?.reason)}</p>}
                 </div>
               );

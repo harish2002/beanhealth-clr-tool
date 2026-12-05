@@ -538,6 +538,8 @@ export interface NinePhotoEye {
   canthi_px:          [XY, XY];
   in_orbit_right_mm:  number | null;
   in_orbit_up_mm:     number | null;
+  landmark_in_orbit_right_mm: number | null;   // from the face-mesh iris (no traced edge needed)
+  landmark_in_orbit_up_mm:    number | null;
   fissure_height_mm:  number | null;
   scleral_show_mm:    number | null;
   pupil_px:           XY | null;
@@ -592,6 +594,7 @@ export interface NineGazeExcursion {
   reason:          string | null;
   eyes:            Partial<Record<ExamEye, NineEyeExcursion>>;
   head_change_deg: number | null;
+  source:          "iris_edge" | "face_mesh" | null;   // face_mesh: iris edge not traced → LOW confidence
 }
 
 export interface NineMuscleAction {

@@ -71,6 +71,10 @@ class PhotoEye(Strict):
     canthi_px: Tuple[Point, Point]            # (image-left, image-right)
     in_orbit_right_mm: Optional[float] = None
     in_orbit_up_mm: Optional[float] = None
+    # The same from the face-mesh iris centre and radius, whenever a face was
+    # found: eye movement when the iris edge cannot be traced (LOW confidence).
+    landmark_in_orbit_right_mm: Optional[float] = None
+    landmark_in_orbit_up_mm: Optional[float] = None
     fissure_height_mm: Optional[float] = None
     scleral_show_mm: Optional[float] = None   # + = sclera visible above the limbus
     pupil_px: Optional[Point] = None
@@ -132,6 +136,10 @@ class GazeExcursion(Strict):
     reason: Optional[str] = None
     eyes: Dict[Eye, EyeExcursion] = Field(default_factory=dict)
     head_change_deg: Optional[float] = None
+    # iris_edge: traced limbus centres (MODERATE). face_mesh: the iris edge was
+    # not traced in one of the two photos, so both are read from the face-mesh
+    # iris landmarks, with a larger error, at LOW confidence (never refers).
+    source: Optional[Literal["iris_edge", "face_mesh"]] = None
 
 
 class MuscleAction(Strict):

@@ -63,6 +63,8 @@ def _eye(right_deg: float, up_deg: float, eye: str, deg_per_mm: float, rot_r: fl
         canthi_px=((-60.0, 0.0), (60.0, 0.0)),
         in_orbit_right_mm=rot_r * math.sin(math.radians(right_deg)),
         in_orbit_up_mm=rot_r * math.sin(math.radians(up_deg)),
+        landmark_in_orbit_right_mm=rot_r * math.sin(math.radians(right_deg)),
+        landmark_in_orbit_up_mm=rot_r * math.sin(math.radians(up_deg)),
         fissure_height_mm=9.0, scleral_show_mm=-2.0)
 
 
@@ -292,6 +294,59 @@ class TestCoverageWording:
         assert cl.positions_measured == 0 and cl.size_tier is None
         assert cl.deviation_type.startswith("Not measured")
         assert cl.patterns_note.startswith("Not assessed")
+
+
+def edge_not_traced(o: PhotoObservation) -> PhotoObservation:
+    """The photo refused because the iris edge could not be traced: only the face-mesh landmarks remain."""
+    keep = ("landmark_centre_px", "landmark_radius_px", "canthi_px",
+            "landmark_in_orbit_right_mm", "landmark_in_orbit_up_mm")
+    eyes = {e: PhotoEye(**{k: getattr(o.eyes[e], k) for k in keep}, edge_refusal="too few edge points")
+            for e in ("R", "L")}
+    return o.model_copy(update={"status": "REFUSED", "refusal": "iris_edge_not_found", "eyes": eyes, "flags": []})
+
+
+class TestFaceMeshMovement:
+    """The iris edge is often hidden in exactly the photos that test a muscle: read the movement from the face mesh."""
+
+    def test_untraced_photo_still_gives_eye_movement(self, kb, pkb):
+        obs = photos(pkb, ortho)
+        obs["right"] = edge_not_traced(obs["right"])
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        g = next(x for x in exc if x.position == "right")
+        assert g.status == "OK" and g.source == "face_mesh"
+        assert next(c for c in cells if c.position == "right").status == "INSUFFICIENT_DATA"   # no deviation from it
+        d = m.eyes["R"].ductions["abduction"]
+        assert d.value == pytest.approx(1.0, abs=1e-6) and d.confidence == "LOW"
+        assert d.error > m.eyes["R"].ductions["elevation"].error                     # the larger face-mesh error
+        assert next(c for c in cells if c.position == "up").status == "OK"          # traced pairs stay MODERATE
+        assert m.eyes["R"].ductions["elevation"].confidence == "MODERATE"
+
+    def test_face_mesh_palsy_is_shown_but_never_refers(self, kb, pkb):
+        obs = photos(pkb, right_cn6)
+        obs["right"] = edge_not_traced(obs["right"])
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        lr = next(a for a in actions if a.muscle == "R-LR")
+        assert lr.state == "UNDERACTING" and lr.ratio.confidence == "LOW" and "face-mesh" in lr.detail
+        assert not any(f.rule_id == "cn6_palsy" and f.status == "REPORTED" and f.confidence != "LOW"
+                       for f in engine.findings)
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert all(s.confidence == "LOW" for s in cl.suspected if s.structure == "R-LR")
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "photos_daylight_no_flash_2026-12-05.json"
+
+
+def test_daylight_9gaze_composite_never_refers(kb, pkb):
+    """Regression: straight eyes, daylight, no flash (9Gaze composite) once read 109.8 PD eso and URGENT."""
+    import json
+    raw = json.loads(FIXTURE.read_text())["observations"]
+    obs = {pos: PhotoObservation.model_validate(o) for pos, o in raw.items()}
+    m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+    assert fix.refusal == "light_not_at_camera" and "patient's right" in fix.detail
+    assert engine.referral.decision != "REFER"
+    cl = classify(m, engine, actions, fix, kb, [])
+    assert cl.referral_tier == "REPEAT" and "flash" in cl.headline
+    assert cl.positions_measured == 0 and cl.patterns_note.startswith("Not assessed")
 
 
 class TestComposite:
