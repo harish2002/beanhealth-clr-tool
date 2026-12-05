@@ -126,6 +126,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
         <p className="text-[11px] uppercase tracking-[0.14em] font-semibold">{tier.label} · {c.timeframe}</p>
         <p className="text-[17px] font-semibold mt-1 text-ink-900">{c.headline}</p>
         <p className="text-[12.5px] mt-1 text-ink-700">{c.referral_text}</p>
+        <p className="text-[11.5px] mt-1.5 text-ink-600 tabular">Measured: {c.positions_measured} of {c.positions_total} gaze positions · {c.muscles_read} of {c.muscles_total} muscle actions</p>
       </div>
 
       <Step n={1} title="Photos and gaze check"
@@ -363,13 +364,13 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
         <dl className="grid sm:grid-cols-2 gap-x-8 gap-y-2.5 text-[13px]">
           <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Deviation</dt><dd className="font-semibold text-ink-900">{c.deviation_type}{c.deviating_eye ? ` (${EYE_WORD[c.deviating_eye].toLowerCase()} eye deviating)` : ""}</dd></div>
           <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Primary gaze</dt><dd className="tabular">H {pdText(c.primary_horizontal, "h")} · V {pdText(c.primary_vertical, "v")}</dd></div>
-          <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Size</dt><dd>{c.size_tier}</dd></div>
+          <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Size</dt><dd>{c.size_tier ?? "not measured"}</dd></div>
           <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Comitance</dt><dd>{c.comitance}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Patterns</dt><dd>{c.patterns.length ? c.patterns.join(" · ") : "None found"}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Patterns</dt><dd>{c.patterns.length ? c.patterns.join(" · ") : c.patterns_note}</dd></div>
           <div className="sm:col-span-2">
             <dt className="text-ink-400 text-[11px] uppercase tracking-wide mb-1">Possible underlying abnormality</dt>
             <dd>
-              {c.suspected.length === 0 ? "None indicated by the measurements." : (
+              {c.suspected.length === 0 ? c.suspected_note : (
                 <ul className="space-y-1.5">
                   {c.suspected.map((s, i) => (
                     <li key={i} className="flex flex-wrap items-baseline gap-2">

@@ -267,6 +267,33 @@ class TestReflexChecks:
         assert engine.referral.decision != "REFER"
 
 
+class TestCoverageWording:
+    """An empty pattern list from a few measured gazes is 'not assessed', never 'none found'."""
+
+    def test_full_exam_says_none_found(self, kb, pkb):
+        m, fix, cells, exc, actions, engine = run(kb, pkb, photos(pkb, ortho))
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert cl.positions_measured == 9 and cl.muscles_read == 12
+        assert cl.patterns == [] and cl.patterns_note in ("None found",
+                                                          "None confirmed — some stay inconclusive within measurement error")
+        assert cl.suspected_note == "None indicated by the measurements."
+
+    def test_primary_only_says_not_assessed(self, kb, pkb):
+        obs = {"primary": photos(pkb, ortho)["primary"]}
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert cl.positions_measured == 1 and cl.muscles_read == 0
+        assert cl.patterns_note == "Not assessed — only 1 of 9 gaze positions measured"
+        assert "1 of 9" in cl.suspected_note and "None found" not in cl.suspected_note
+
+    def test_unread_primary_is_not_called_no_deviation(self, kb, pkb):
+        m, fix, cells, exc, actions, engine = run(kb, pkb, side_light(photos(pkb, ortho), 3.4))
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert cl.positions_measured == 0 and cl.size_tier is None
+        assert cl.deviation_type.startswith("Not measured")
+        assert cl.patterns_note.startswith("Not assessed")
+
+
 class TestComposite:
 
     @staticmethod

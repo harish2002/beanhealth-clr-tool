@@ -172,6 +172,14 @@ class Classification(Strict):
     referral_text: str
     timeframe: str
     draft_values_used: List[str] = Field(default_factory=list)
+    # How much of the exam was measured, beside the result: an empty list of
+    # patterns from two measured gazes is "not assessed", not "none found".
+    positions_measured: int = 0               # gaze cells with a deviation reading, of positions_total
+    positions_total: int = 9
+    muscles_read: int = 0                     # muscle actions read, of muscles_total
+    muscles_total: int = 12
+    patterns_note: str = ""                   # shown when patterns is empty
+    suspected_note: str = ""                  # shown when suspected is empty
 
 
 class SuspectedCause(Strict):

@@ -17,7 +17,7 @@ decision support, not a diagnosis.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from exam.engine.findings import EngineResult, Finding
 from exam.kb.derive import fellow
@@ -110,10 +110,16 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
         code = _icd(kb, "hypertropia")
         if code:
             icd.append(code)
-    deviation_type = " with ".join(parts) if parts else "No manifest deviation measured in primary gaze"
+    primary_read = h is not None or v is not None
+    if parts:
+        deviation_type = " with ".join(parts)
+    elif primary_read:
+        deviation_type = "No manifest deviation measured in primary gaze"
+    else:
+        deviation_type = "Not measured — the straight-ahead photo gave no reading"
 
     largest_deg = max((abs(pd_to_degrees(x.value)) for x in (h, v) if x is not None), default=0.0)
-    size = _severity(kb, largest_deg) if parts else "NORMAL"
+    size: Optional[str] = (_severity(kb, largest_deg) if parts else "NORMAL") if primary_read else None
 
     comitance = "Not determined"
     c = next((f for f in engine.findings if f.rule_id == "comitance"), None)
@@ -183,11 +189,38 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
         top = [s for s in suspected if s.status == "SUPPORTED"] or suspected
         headline += f"; consistent with {top[0].label.lower()}"
 
+    total = len(m.grid.cells)
+    measured = sum(1 for c in m.grid.cells.values() if c.status != "INSUFFICIENT_DATA")
+    read = sum(1 for a in actions if a.state != "NOT_READ")
+    patterns_note, suspected_note = _coverage_notes(engine, measured, total, read, len(actions))
+
     return Classification(
         headline=headline, deviation_type=deviation_type, deviating_eye=deviating,   # type: ignore[arg-type]
         primary_horizontal=h, primary_vertical=v, size_tier=size, comitance=comitance, patterns=patterns,
         suspected=suspected, icd10=icd, referral_tier=tier, referral_text=text, timeframe=timeframe,  # type: ignore[arg-type]
-        draft_values_used=list(draft_ids))
+        draft_values_used=list(draft_ids), positions_measured=measured, positions_total=total,
+        muscles_read=read, muscles_total=len(actions), patterns_note=patterns_note, suspected_note=suspected_note)
+
+
+def _coverage_notes(engine: EngineResult, measured: int, total: int, read: int, muscles: int) -> Tuple[str, str]:
+    """What an empty pattern / cause list means: none found, none confirmed, or not assessed."""
+    open_patterns = any(f.kind in ("pattern", "red_flag") and f.status == "INCONCLUSIVE" for f in engine.findings)
+    if measured == 0:
+        patterns = "Not assessed — no gaze position could be measured"
+    elif measured < total:
+        patterns = f"Not assessed — only {measured} of {total} gaze positions measured"
+    elif open_patterns:
+        patterns = "None confirmed — some stay inconclusive within measurement error"
+    else:
+        patterns = "None found"
+    if measured == 0 and read == 0:
+        suspected = "Not assessed — no deviation or eye movement could be measured."
+    elif measured < total or read < muscles:
+        suspected = (f"None indicated so far — {measured} of {total} gaze positions and {read} of {muscles} "
+                     "muscle actions measured.")
+    else:
+        suspected = "None indicated by the measurements."
+    return patterns, suspected
 
 
 def draft_entries(engine: EngineResult, kb: KnowledgeBase, measurement_ids: Sequence[str]) -> List[str]:

@@ -633,6 +633,12 @@ export interface NineClassification {
   referral_text:      string;
   timeframe:          string;
   draft_values_used:  string[];
+  positions_measured: number;   // gaze cells with a deviation reading
+  positions_total:    number;
+  muscles_read:       number;
+  muscles_total:      number;
+  patterns_note:      string;   // shown when patterns is empty: none found / not assessed
+  suspected_note:     string;   // shown when suspected is empty
 }
 
 export interface NineEvidence {

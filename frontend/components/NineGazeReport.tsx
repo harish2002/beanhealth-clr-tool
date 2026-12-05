@@ -54,19 +54,20 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
         <p className="text-[10.5px] uppercase tracking-[0.14em] font-bold">{tier.label} — {c.timeframe}</p>
         <p className="text-[15px] print:text-[13.5px] font-semibold text-ink-900 mt-0.5">{c.headline}</p>
         <p className="text-[11.5px] text-ink-700 mt-0.5">{c.referral_text}</p>
+        <p className="text-[10.5px] text-ink-600 mt-1 tabular">Measured: {c.positions_measured} of {c.positions_total} gaze positions · {c.muscles_read} of {c.muscles_total} muscle actions</p>
       </section>
 
       <section className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 break-inside-avoid">
         <div><H>Deviation (primary gaze)</H>
           <p className="font-semibold">{c.deviation_type}{c.deviating_eye ? ` — ${EYE_WORD[c.deviating_eye].toLowerCase()} eye` : ""}</p>
-          <p className="tabular text-ink-600">H {pdText(c.primary_horizontal, "h")} · V {pdText(c.primary_vertical, "v")} · size {c.size_tier}</p>
+          <p className="tabular text-ink-600">H {pdText(c.primary_horizontal, "h")} · V {pdText(c.primary_vertical, "v")} · size {c.size_tier ?? "not measured"}</p>
         </div>
         <div><H>Comitance and patterns</H>
           <p>{c.comitance}</p>
-          <p className="text-ink-600">{c.patterns.length ? c.patterns.join(" · ") : "No pattern found"}</p>
+          <p className="text-ink-600">{c.patterns.length ? c.patterns.join(" · ") : c.patterns_note}</p>
         </div>
         <div className="col-span-2 mt-1"><H>Possible underlying abnormality</H>
-          {c.suspected.length === 0 ? <p className="text-ink-600">None indicated by the measurements.</p> : (
+          {c.suspected.length === 0 ? <p className="text-ink-600">{c.suspected_note}</p> : (
             <ul className="space-y-0.5">
               {c.suspected.map((s, i) => (
                 <li key={i}><b>{s.label}</b>{s.nerve ? ` — ${s.nerve}` : ""}
