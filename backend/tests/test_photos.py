@@ -267,6 +267,43 @@ class TestReflexChecks:
         assert engine.referral.decision != "REFER"
 
 
+class TestComposite:
+
+    @staticmethod
+    def montage(footer: int, gap_rgb=(170, 210, 240)):
+        """A 3 × 3 grid of 120 × 100 noise tiles with 3 px light-blue gaps, then a white footer with text and a logo."""
+        import numpy as np
+        rng = np.random.default_rng(0)
+        th, tw, g = 120, 100, 3
+        h, w = 3 * th + 4 * g, 3 * tw + 4 * g
+        img = np.empty((h + footer, w, 3), np.uint8)
+        img[:h] = gap_rgb
+        for r in range(3):
+            for c in range(3):
+                y, x = g + r * (th + g), g + c * (tw + g)
+                img[y:y + th, x:x + tw] = rng.integers(20, 200, (th, tw, 3), dtype=np.uint8)
+        img[h:] = 255
+        if footer:
+            img[h + 20:h + 34, w - 160:w - 20] = 30          # "Date: Dec 05, 2026"
+            img[h + 50:h + 90, w - 60:w - 20] = (40, 120, 200)   # logo
+        return img, th, tw
+
+    def test_footer_is_not_split_into_the_tiles(self):
+        import numpy as np
+        from exam.photos.composite import PAPER_LEVEL, split_composite
+        img, th, tw = self.montage(footer=110)
+        tiles = split_composite(img)
+        for pos, t in tiles.items():
+            assert abs(t.shape[0] - th) <= 4 and abs(t.shape[1] - tw) <= 4, (pos, t.shape)
+            assert (t.min(axis=2) >= PAPER_LEVEL).mean() < 0.01, pos     # no page or footer in any tile
+
+    def test_plain_grid_unchanged(self):
+        from exam.photos.composite import split_composite
+        img, th, tw = self.montage(footer=0)
+        tiles = split_composite(img)
+        assert all(abs(t.shape[0] - th) <= 4 and abs(t.shape[1] - tw) <= 4 for t in tiles.values())
+
+
 TEST_IMAGE = Path(__file__).parent / "test_images" / "success_reference" / "clr_both_eyes.jpg"
 
 

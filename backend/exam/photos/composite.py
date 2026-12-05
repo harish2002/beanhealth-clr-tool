@@ -29,6 +29,8 @@ EXAMINER_LAYOUT: Tuple[Tuple[str, str, str], ...] = (
 MIRROR = {"right": "left", "left": "right", "up_right": "up_left", "up_left": "up_right",
           "down_right": "down_left", "down_left": "down_right"}
 BORDER_STD = 6.0          # a row / column this flat (grey levels) is border, not photo
+PAPER_LEVEL = 235         # a pixel this bright in every channel is page, not photo
+PHOTO_FRACTION = 0.5      # a row / column with more photo pixels than this is part of the grid
 
 
 def _trim(img: np.ndarray) -> np.ndarray:
@@ -40,9 +42,25 @@ def _trim(img: np.ndarray) -> np.ndarray:
     return img[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
 
 
+def _grid(img: np.ndarray) -> np.ndarray:
+    """
+    The photo grid without the page around it. Apps such as 9Gaze put a white
+    footer with a date and a logo under the grid; the text makes those rows
+    uneven, so _trim keeps them, and splitting the page into thirds then cuts
+    every tile across two photos. The grid is the span from the first to the
+    last row (column) that is mostly photo; gaps between tiles inside it stay.
+    """
+    photo = img.min(axis=2) < PAPER_LEVEL
+    rows = np.where(photo.mean(axis=1) > PHOTO_FRACTION)[0]
+    cols = np.where(photo.mean(axis=0) > PHOTO_FRACTION)[0]
+    if len(rows) < 3 or len(cols) < 3:
+        return img
+    return img[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+
+
 def split_composite(img: np.ndarray) -> Dict[str, np.ndarray]:
     """Nine tiles keyed by gaze position, assuming the examiner's-view layout."""
-    img = _trim(img)
+    img = _grid(_trim(img))
     h, w = img.shape[:2]
     out: Dict[str, np.ndarray] = {}
     for r, row in enumerate(EXAMINER_LAYOUT):
