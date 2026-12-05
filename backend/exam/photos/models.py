@@ -45,6 +45,7 @@ PhotoStatus = Literal["OK", "REFUSED"]
 PhotoFlag = Literal[
     "face_found_after_padding",   # the face touched the photo edge; found on a padded copy
     "no_reflex_R", "no_reflex_L", # no corneal light reflex: no deviation from this photo
+    "ambiguous_reflex_R", "ambiguous_reflex_L",   # 2+ bright spots passed the filters → LOW confidence
     "small_iris",                 # iris radius below photo_min_iris_radius_px → LOW confidence
     "head_moved",                 # head yaw / pitch differs from the primary photo's
     "gaze_not_reached",           # the eyes moved less than photo_min_excursion_mm
@@ -110,6 +111,9 @@ class CellDerivation(Strict):
     horizontal_pd: Optional[Measured] = None
     vertical_pd: Optional[Measured] = None
     error_terms_pd: Dict[str, float] = Field(default_factory=dict)   # horizontal error budget
+    # Cross-check against where the irises sit between the eye corners (nasal + = convergent):
+    orbit_nasal_mm: Optional[float] = None    # the two limbus centres' combined nasal shift, from the canthi
+    orbit_expected_mm: Optional[float] = None # what the reflex reading's deviation implies
     confidence: Optional[Confidence] = None
     confidence_reasons: List[str] = Field(default_factory=list)
 

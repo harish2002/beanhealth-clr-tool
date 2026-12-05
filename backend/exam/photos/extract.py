@@ -103,7 +103,8 @@ def _head_frame(dx: float, dy: float, roll_deg: float) -> Tuple[float, float]:
 
 
 def _reflex(rgb: np.ndarray, gray: np.ndarray, centre: Tuple[float, float], radius: float,
-            eye: str) -> Tuple[Optional[Tuple[float, float]], Optional[str]]:
+            eye: str) -> Tuple[Optional[Tuple[float, float]], Optional[str], bool]:
+    """The reflex, why there is none, and whether more than one spot passed Module 3's filters."""
     h, w = rgb.shape[:2]
     half = math.floor(2 * radius + 0.5)
     cx, cy = math.floor(centre[0] + 0.5), math.floor(centre[1] + 0.5)
@@ -115,9 +116,10 @@ def _reflex(rgb: np.ndarray, gray: np.ndarray, centre: Tuple[float, float], radi
         (rx, ry), *_ = _detect_clr_one_eye(crop, radius, (centre[0] - x0, centre[1] - y0), _LABEL[eye],
                                            flags, **UPLOAD_REFLEX)
     except CLRError as e:
-        return None, e.code
+        return None, e.code, False
     fine = refine_reflex(gray, (rx + x0, ry + y0), radius)
-    return (fine if fine is not None else (rx + x0, ry + y0)), None
+    ambiguous = any(f.startswith("ambiguous_reflex") for f in flags)
+    return (fine if fine is not None else (rx + x0, ry + y0)), None, ambiguous
 
 
 def _pts(points: np.ndarray, idx) -> List[Tuple[float, float]]:
@@ -125,7 +127,7 @@ def _pts(points: np.ndarray, idx) -> List[Tuple[float, float]]:
 
 
 def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
-         roll: float, iris_mm: float) -> Tuple[PhotoEye, EyeTrace]:
+         roll: float, iris_mm: float) -> Tuple[PhotoEye, EyeTrace, bool]:
     iris = points[list(IRIS[eye]), :2]
     hint = (float(iris[0, 0]), float(iris[0, 1]))
     hint_r = float(np.mean(np.hypot(*(iris[1:] - iris[0]).T)))
@@ -137,14 +139,14 @@ def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.nd
     why = _accept(fit, hint, hint_r)
     trace = EyeTrace(edge_points=fit.points if fit is not None else None)
     if why is not None or fit is None:
-        return PhotoEye(**base, edge_refusal=why), trace
+        return PhotoEye(**base, edge_refusal=why), trace, False
 
     centre, r = fit.centre, fit.radius
     mm = iris_mm / (2.0 * r)
     out: Dict[str, object] = dict(base, iris_centre_px=centre, iris_radius_px=r, edge_points=fit.n_points,
                                   edge_residual_px=fit.residual, mm_per_px=mm)
 
-    reflex, why_reflex = _reflex(rgb, gray, centre, r, eye)
+    reflex, why_reflex, ambiguous = _reflex(rgb, gray, centre, r, eye)
     out["reflex_px"], out["reflex_refusal"] = reflex, why_reflex
     if reflex is not None:
         x_head, y_head = _head_frame((reflex[0] - centre[0]) * mm, (reflex[1] - centre[1]) * mm, roll)
@@ -165,7 +167,7 @@ def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.nd
     pupil = find_pupil(gray, circle, reflex)
     if pupil is not None:
         out["pupil_px"], out["pupil_diameter_mm"] = pupil[0], pupil[1] * mm
-    return PhotoEye(**out), trace                 # type: ignore[arg-type]
+    return PhotoEye(**out), trace, ambiguous      # type: ignore[arg-type]
 
 
 def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = None
@@ -190,8 +192,9 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
     roll = _roll_deg(points)
     trace = PhotoTrace()
     eyes: Dict[Eye, PhotoEye] = {}
+    ambiguous: Dict[str, bool] = {}
     for eye in ("R", "L"):
-        eyes[eye], trace.eyes[eye] = _eye(rgb, gray, edge_gray, points, eye, roll, iris_mm)  # type: ignore[index]
+        eyes[eye], trace.eyes[eye], ambiguous[eye] = _eye(rgb, gray, edge_gray, points, eye, roll, iris_mm)  # type: ignore[index]
     pose = head_pose(points)
     common = dict(position=position, width_px=w, height_px=h, head_pose=pose, roll_deg=roll, eyes=eyes)
 
@@ -212,6 +215,9 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
     for e in ("R", "L"):
         if eyes[e].reflex_px is None:                                         # type: ignore[index]
             flags.append(f"no_reflex_{e}")                                    # type: ignore[arg-type]
+        elif ambiguous[e]:
+            # More than one bright spot passed: which is the camera light's is a guess.
+            flags.append(f"ambiguous_reflex_{e}")                             # type: ignore[arg-type]
         if eyes[e].pupil_diameter_mm is None:                                 # type: ignore[index]
             flags.append(f"pupil_not_found_{e}")                              # type: ignore[arg-type]
     if min(r_r, r_l) < float(kb.scalar("photo_min_iris_radius_px").value):    # type: ignore[arg-type,type-var]

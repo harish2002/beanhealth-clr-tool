@@ -47,6 +47,7 @@ MEASUREMENT_KB_IDS = (
     "photo_method_error_pd", "photo_landmark_error_px", "interocular_kappa_difference_sd_mm",
     "kappa_population_nasal_mm", "photo_excursion_error_mm", "photo_head_still_tolerance_deg",
     "photo_min_iris_radius_px", "photo_min_excursion_mm", "photo_lid_error_mm",
+    "kappa_plausible_max_offset_mm", "photo_orbit_consistency_mm",
 )
 
 LIMITATIONS = [

@@ -107,6 +107,12 @@ const CODE_TEXT: Record<string, string> = {
   no_reflex: "no light reflex in both eyes",
   kb_default_hirschberg: "default Hirschberg ratio",
   photo_not_measured: "photo not measured",
+  light_not_at_camera: "no reflex from a light at the camera — retake with the flash on",
+  reflex_disagrees_with_iris_position: "the reflexes disagree with where the irises sit — a reflex was mislocated",
+  orbit_check_unavailable: "iris position between the eye corners not measured",
+  ambiguous_reflex: "more than one bright spot could be the reflex",
+  ambiguous_reflex_R: "right eye: more than one bright spot could be the reflex",
+  ambiguous_reflex_L: "left eye: more than one bright spot could be the reflex",
 };
 
 export function codeText(code: string | null | undefined): string {

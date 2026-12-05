@@ -69,13 +69,26 @@ const Legend = () => (
 function photoBadges(o: NinePhotoObservation) {
   if (o.status === "REFUSED") return <Badge tone="bad">{codeText(o.refusal)}</Badge>;
   const bad = o.flags.filter((f) => ["gaze_opposite_to_label", "no_reflex_R", "no_reflex_L"].includes(f));
-  const warn = o.flags.filter((f) => ["small_iris", "head_moved", "gaze_not_reached", "face_found_after_padding"].includes(f));
+  const warn = o.flags.filter((f) => ["small_iris", "head_moved", "gaze_not_reached", "face_found_after_padding",
+                                      "ambiguous_reflex_R", "ambiguous_reflex_L"].includes(f));
   return (
     <span className="flex flex-wrap gap-1">
       {bad.length === 0 && warn.length === 0 && <Badge tone="ok">measured</Badge>}
       {bad.map((f) => <Badge key={f} tone="bad">{codeText(f)}</Badge>)}
       {warn.map((f) => <Badge key={f} tone="warn">{codeText(f)}</Badge>)}
     </span>
+  );
+}
+
+/** The reflex reading checked against where the irises sit between the eye corners. */
+function OrbitCheck({ cell }: { cell: NineCell }) {
+  if (cell.orbit_nasal_mm === null || cell.orbit_expected_mm === null) return null;
+  const off = cell.status !== "OK";
+  return (
+    <p className={`text-[11.5px] ${off ? "text-amber-800" : "text-ink-500"}`}>
+      Check against the eye corners: the irises sit {signed(cell.orbit_nasal_mm)} mm (combined, nasal +); this deviation
+      would put them at {signed(cell.orbit_expected_mm)} mm.{off ? " Too far apart — a reflex was mislocated, so this gaze is not read." : ""}
+    </p>
   );
 }
 
@@ -220,10 +233,17 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
                     </div>
                   ))}
                 </div>
+                <OrbitCheck cell={sel} />
                 <p className="text-[11.5px] text-ink-500 pt-1">Confidence {sel.confidence}: {sel.confidence_reasons.map(codeText).join(", ")}.
                   The ratio, kappa and primary-photo parts are shared by every cell and cancel when two gazes are compared.</p>
               </div>
-            ) : <p className="text-ink-500">Not measured: {codeText(sel?.reason) || "no photo"}.</p>}
+            ) : (
+              <div className="space-y-1.5 text-ink-500">
+                <p>Not measured: {codeText(sel?.reason) || "no photo"}.</p>
+                {sel?.reason === "reflex_disagrees_with_iris_position" && <OrbitCheck cell={sel} />}
+                {sel?.reason === "light_not_at_camera" && <p className="text-[11.5px]">{result.fixing_eye.detail}</p>}
+              </div>
+            )}
           </div>
         </div>
       </Step>

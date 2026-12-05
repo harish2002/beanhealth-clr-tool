@@ -48,8 +48,14 @@ those parts cancel when the engine compares two gazes — comitance, A / V
 and the Parks steps rest on what differs between photos, not on what they
 share. Each cell's own error still carries every term.
 
+Cross-check: a horizontal deviation must also show in where the irises sit
+between the eye corners (their combined nasal shift ≈ rotation radius ×
+sin H; a version cancels). Off by more than KB photo_orbit_consistency_mm,
+a reflex was mislocated and the cell is not read.
+
 Confidence: MODERATE (the KB default Hirschberg ratio is always in use; a
-single photo per gaze); LOW when the photo is small or the head moved — LOW never refers.
+single photo per gaze); LOW when the photo is small, the head moved, or more
+than one bright spot could have been the reflex — LOW never refers.
 A gaze photo whose eyes did not reach the gaze (or moved the other way) is
 not a reading of that gaze: its cell is INSUFFICIENT_DATA.
 
@@ -125,6 +131,7 @@ class PhotoKB:
         self.kappa_sd_mm = v("interocular_kappa_difference_sd_mm")
         self.kappa_pop_mm = v("kappa_population_nasal_mm")
         self.kappa_max_mm = v("kappa_plausible_max_offset_mm")
+        self.orbit_tolerance_mm = v("photo_orbit_consistency_mm")
         self.excursion_mm = v("photo_excursion_error_mm")
         self.rotation_radius_mm = v("globe_limbus_rotation_radius_mm")
         self.head_still_deg = v("photo_head_still_tolerance_deg")
@@ -209,6 +216,9 @@ def _confidence(o: PhotoObservation, primary: PhotoObservation, kb: PhotoKB) -> 
     low = []
     if "small_iris" in o.flags or "small_iris" in primary.flags:
         low.append("small_iris")
+    # Every cell reads κ from the primary photo, so an ambiguous primary reflex touches them all.
+    if any(f.startswith("ambiguous_reflex") for f in (*o.flags, *primary.flags)):
+        low.append("ambiguous_reflex")
     change = head_change_deg(o, primary) if o.position != "primary" else 0.0
     if change is not None and change > kb.head_still_deg:
         low.append("head_moved")
@@ -241,6 +251,20 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     # to PD at the end (PD = 100 tan θ), so a large version does not inflate it.
     h_deg, v_deg = kb.deg_per_mm * h_mm, kb.deg_per_mm * v_mm
     h, v = degrees_to_pd(h_deg), degrees_to_pd(v_deg)
+
+    # Cross-check: a horizontal deviation also moves the irises between the eye
+    # corners. A version cancels in the two eyes' combined nasal shift, so it
+    # should be ≈ rotation radius × sin(deviation) plus a small anatomical
+    # offset. Far off means a reflex was mislocated (a glint, a second light).
+    if eR.in_orbit_right_mm is None or eL.in_orbit_right_mm is None:
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="orbit_check_unavailable")
+    # Nasal is toward the patient's left for the right eye, toward their right for the left eye.
+    orbit = float(eL.in_orbit_right_mm) - float(eR.in_orbit_right_mm)
+    expected = kb.rotation_radius_mm * math.sin(math.radians(h_deg))
+    if abs(orbit - expected) > kb.orbit_tolerance_mm:
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA",
+                              reason="reflex_disagrees_with_iris_position", n_right_mm=nR, n_left_mm=nL,
+                              kappa_mm=kappa, horizontal_mm=h_mm, orbit_nasal_mm=orbit, orbit_expected_mm=expected)
     slope_h, slope_v = _pd_per_deg(h_deg) * kb.deg_per_mm, _pd_per_deg(v_deg) * kb.deg_per_mm   # PD per mm here
 
     loc_R, loc_L = _loc_mm(eR, kb), _loc_mm(eL, kb)
@@ -287,7 +311,7 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
         horizontal_pd=Measured(value=h, error=err_h, confidence=conf, shared=shared_h),
         vertical_pd=Measured(value=v, error=err_v, confidence=conf, shared=shared_v),
         error_terms_pd={k: round(t, 3) for k, t in terms_h.items()},
-        confidence=conf, confidence_reasons=reasons,
+        confidence=conf, confidence_reasons=reasons, orbit_nasal_mm=orbit, orbit_expected_mm=expected,
     )
 
 

@@ -580,6 +580,8 @@ export interface NineCell {
   error_terms_pd:     Record<string, number>;
   confidence:         ExamConfidence | null;
   confidence_reasons: string[];
+  orbit_nasal_mm:     number | null;   // irises' combined nasal shift between the eye corners
+  orbit_expected_mm:  number | null;   // what the reflex reading's deviation implies
 }
 
 export interface NineEyeExcursion { right_mm: number; up_mm: number; along_mm: number; degrees: number }

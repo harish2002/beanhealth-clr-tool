@@ -236,6 +236,37 @@ class TestLight:
         assert m.grid.cells["primary"].horizontal_pd.value == pytest.approx(40.0, abs=0.5)
 
 
+class TestReflexChecks:
+
+    def test_glint_disagreeing_with_iris_position_is_not_read(self, kb, pkb):
+        """Straight eyes, but the right eye's 'reflex' is a glint 4 mm temporal: ~53 PD that the irises do not show."""
+        obs = photos(pkb, ortho)
+        p = obs["primary"]
+        eyes = dict(p.eyes)
+        eyes["R"] = eyes["R"].model_copy(update={"reflex_nasal_mm": KAPPA - 4.0})
+        obs["primary"] = p.model_copy(update={"eyes": eyes})
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        c = next(c for c in cells if c.position == "primary")
+        assert fix.eye == "L"
+        assert c.status == "INSUFFICIENT_DATA" and c.reason == "reflex_disagrees_with_iris_position"
+        assert abs(c.orbit_nasal_mm) < 0.1 and c.orbit_expected_mm > pkb.orbit_tolerance_mm
+        assert engine.referral.decision != "REFER"
+
+    def test_real_deviation_agrees_with_iris_position(self, kb, pkb):
+        cells = run(kb, pkb, photos(pkb, left_exo_20))[2]
+        for c in cells:
+            assert c.status == "OK"
+            assert abs(c.orbit_nasal_mm - c.orbit_expected_mm) < 0.5
+
+    def test_ambiguous_primary_reflex_never_refers(self, kb, pkb):
+        """Two bright spots in the primary photo: every cell reads κ from it, so all go LOW and nothing refers."""
+        obs = photos(pkb, left_exo_20)
+        obs["primary"] = obs["primary"].model_copy(update={"flags": ["ambiguous_reflex_L"]})
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        assert all(c.confidence == "LOW" and "ambiguous_reflex" in c.confidence_reasons for c in cells)
+        assert engine.referral.decision != "REFER"
+
+
 TEST_IMAGE = Path(__file__).parent / "test_images" / "success_reference" / "clr_both_eyes.jpg"
 
 
