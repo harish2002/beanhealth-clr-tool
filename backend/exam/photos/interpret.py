@@ -170,6 +170,15 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
             headline = "Repeat the photos — the findings are borderline or low confidence"
     else:
         headline = "No deviation or pattern detected beyond measurement error"
+    if fix.refusal is not None:
+        # No eye could be taken as fixing: no deviation was read from any photo,
+        # so "no deviation" or "only these positions missing" would mislead.
+        if tier in ("URGENT", "ROUTINE"):
+            text = f"{text} No deviation was read: {fix.detail}"
+        else:
+            tier, timeframe = "REPEAT", "Repeat the photos before referring"
+            headline = "Retake the straight-ahead photo with the flash on — no deviation could be read"
+            text = fix.detail
     if suspected and tier in ("URGENT", "ROUTINE"):
         top = [s for s in suspected if s.status == "SUPPORTED"] or suspected
         headline += f"; consistent with {top[0].label.lower()}"

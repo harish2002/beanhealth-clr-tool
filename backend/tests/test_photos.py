@@ -197,6 +197,45 @@ class TestLabels:
         assert all(a.state == "NOT_READ" for a in actions)
 
 
+def side_light(obs: Dict[str, PhotoObservation], shift_mm: float) -> Dict[str, PhotoObservation]:
+    """Every reflex moved shift_mm toward the patient's right, as a light beside the camera moves it."""
+    out = {}
+    for pos, o in obs.items():
+        eyes = {e: o.eyes[e].model_copy(update={
+            # toward the patient's right is temporal for the right eye, nasal for the left
+            "reflex_nasal_mm": o.eyes[e].reflex_nasal_mm + (-shift_mm if e == "R" else shift_mm)})
+            for e in ("R", "L")}
+        out[pos] = o.model_copy(update={"eyes": eyes})
+    return out
+
+
+class TestLight:
+    """No light at the camera: no eye fixes it, so no deviation is read (the 2026-12-05 110 PD false referral)."""
+
+    def test_side_light_reads_no_deviation(self, kb, pkb):
+        m, fix, cells, exc, actions, engine = run(kb, pkb, side_light(photos(pkb, ortho), 3.4))
+        assert fix.eye is None and fix.kappa_mm is None and fix.refusal == "light_not_at_camera"
+        assert "patient's right" in fix.detail and "flash" in fix.detail
+        assert {c.reason for c in cells} == {"light_not_at_camera"}
+        cl = classify(m, engine, actions, fix, kb, [])
+        assert cl.referral_tier == "REPEAT" and "flash" in cl.headline
+        assert engine.referral.decision != "REFER"
+
+    def test_small_kappa_shift_still_reads(self, kb, pkb):
+        """A light just off the camera axis moves both reflexes a little: the eyes still read straight."""
+        fix, cells = run(kb, pkb, side_light(photos(pkb, ortho), 0.3))[1:3]
+        assert fix.eye is not None
+        assert next(c for c in cells if c.position == "primary").status == "OK"
+
+    def test_squint_keeps_its_fixing_eye(self, kb, pkb):
+        """A large deviation moves only the deviating eye's reflex; the fixing eye's stays at kappa."""
+        def right_eso_40(pos, ux, uy):
+            return ECC * ux - pd_to_degrees(40), ECC * uy, ECC * ux, ECC * uy
+        m, fix, cells, *_ = run(kb, pkb, photos(pkb, right_eso_40))
+        assert fix.eye == "L" and fix.refusal is None
+        assert m.grid.cells["primary"].horizontal_pd.value == pytest.approx(40.0, abs=0.5)
+
+
 TEST_IMAGE = Path(__file__).parent / "test_images" / "success_reference" / "clr_both_eyes.jpg"
 
 

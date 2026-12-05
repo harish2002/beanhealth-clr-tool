@@ -29,6 +29,12 @@ eyes are assumed to share its kappa (KB interocular_kappa_difference_sd_mm
 carries the error of that assumption). Vertical kappa is assumed equal in
 both eyes, so V needs no fixing eye.
 
+That holds only when the light is at the camera. When neither eye's reflex
+sits within KB kappa_plausible_max_offset_mm of the usual kappa, no eye is
+fixing the light — daylight or a lamp to one side, no flash — and taking the
+nearer one as κ would turn the light's offset into a deviation (a straight-
+eyed patient once read 110 PD this way). Then no deviation is read at all.
+
 Errors (one sigma, PD), added in quadrature — none dropped:
     photo          photo_method_error_pd per photo used (primary + gaze photo
                    for an eccentric horizontal cell: κ comes from primary)
@@ -118,6 +124,7 @@ class PhotoKB:
         self.landmark_px = v("photo_landmark_error_px")
         self.kappa_sd_mm = v("interocular_kappa_difference_sd_mm")
         self.kappa_pop_mm = v("kappa_population_nasal_mm")
+        self.kappa_max_mm = v("kappa_plausible_max_offset_mm")
         self.excursion_mm = v("photo_excursion_error_mm")
         self.rotation_radius_mm = v("globe_limbus_rotation_radius_mm")
         self.head_still_deg = v("photo_head_still_tolerance_deg")
@@ -163,12 +170,34 @@ def fixing_eye(primary: Optional[PhotoObservation], kb: PhotoKB) -> FixingEye:
     n = {e: primary.eyes[e].reflex_nasal_mm for e in EYES}             # type: ignore[union-attr]
     if any(v is None for v in n.values()):
         return FixingEye(detail="the primary photo has no reflex in both eyes")
-    eye = min(EYES, key=lambda e: abs(n[e] - kb.kappa_pop_mm))         # type: ignore[operator]
+    d = {e: float(primary.eyes[e].reflex_down_mm or 0.0) for e in EYES}  # type: ignore[union-attr]
+    # Distance of each eye's reflex from where kappa puts a fixing eye's reflex
+    # (KB kappa_population_nasal_mm across, the limbus centre vertically).
+    off = {e: math.hypot(n[e] - kb.kappa_pop_mm, d[e]) for e in EYES}  # type: ignore[operator]
+    eye = min(EYES, key=lambda e: off[e])
     other = fellow(eye)
+    if off[eye] > kb.kappa_max_mm:
+        return FixingEye(refusal="light_not_at_camera", detail=_light_detail(primary, n, off, kb))  # type: ignore[arg-type]
     return FixingEye(eye=eye, kappa_mm=n[eye],                          # type: ignore[arg-type]
                      detail=(f"{'Right' if eye == 'R' else 'Left'} eye taken as fixing: its reflex sits "
-                             f"{n[eye]:+.2f} mm nasal, nearer the usual kappa ({kb.kappa_pop_mm:+.1f} mm) than the "
-                             f"{'left' if eye == 'R' else 'right'} eye's {n[other]:+.2f} mm."))
+                             f"{n[eye]:+.2f} mm nasal, {off[eye]:.2f} mm from where the usual kappa "
+                             f"({kb.kappa_pop_mm:+.1f} mm nasal) puts it (at most {kb.kappa_max_mm:.1f} mm); the "
+                             f"{'left' if eye == 'R' else 'right'} eye's sits {n[other]:+.2f} mm nasal."))
+
+
+def _light_detail(primary: PhotoObservation, n: Dict[str, float], off: Dict[str, float], kb: PhotoKB) -> str:
+    """Why no eye could be taken as fixing, in words."""
+    base = (f"Neither eye's light reflex is where a fixing eye's would be: the right eye's sits {off['R']:.1f} mm "
+            f"and the left eye's {off['L']:.1f} mm from it (at most {kb.kappa_max_mm:.1f} mm). ")
+    # In the head's frame the right eye's nasal is +x and the left eye's −x, so a
+    # shift to the same side of the face reads as nasal in one eye, temporal in the other.
+    if n["R"] * n["L"] < 0 and min(abs(n["R"]), abs(n["L"])) > kb.kappa_max_mm:
+        side = "right" if n["R"] < 0 else "left"
+        return base + (f"Both reflexes sit toward the patient's {side}: the light was to one side of the camera "
+                       "(daylight or a lamp, no flash). Retake the straight-ahead photo with the flash or torch on, "
+                       "in a dim room, the patient looking at the light.")
+    return base + ("The light was not at the camera, or the patient was not looking at it. Retake the "
+                   "straight-ahead photo with the flash or torch on, the patient looking at the light.")
 
 
 # ─────────────────────────────────────────────────────────────
@@ -197,7 +226,8 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
         if flag in o.flags:
             return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason=flag)
     if not _ok(primary) or fix.kappa_mm is None:
-        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="primary_not_measured")
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA",
+                              reason=fix.refusal or "primary_not_measured")
     assert primary is not None
     eR, eL = o.eyes["R"], o.eyes["L"]
     if eR.reflex_nasal_mm is None or eL.reflex_nasal_mm is None:

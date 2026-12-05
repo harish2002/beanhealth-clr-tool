@@ -147,6 +147,9 @@ class FixingEye(Strict):
     eye: Optional[Eye] = None
     kappa_mm: Optional[float] = None
     detail: str
+    # Set when no eye can be taken as fixing although both reflexes were found
+    # (light_not_at_camera): no deviation is read from any photo.
+    refusal: Optional[str] = None
 
 
 class Classification(Strict):

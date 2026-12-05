@@ -651,7 +651,7 @@ export interface NineEngineResult extends Omit<ExamEngineResult, "findings"> {
 export interface NineGazeResult {
   photos:               { observation: NinePhotoObservation; images: NineStepImages }[];
   layout_note:          string | null;
-  fixing_eye:           { eye: ExamEye | null; kappa_mm: number | null; detail: string };
+  fixing_eye:           { eye: ExamEye | null; kappa_mm: number | null; detail: string; refusal: string | null };
   cells:                NineCell[];
   excursions:           NineGazeExcursion[];
   muscle_actions:       NineMuscleAction[];

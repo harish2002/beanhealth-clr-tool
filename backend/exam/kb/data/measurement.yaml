@@ -192,3 +192,51 @@ entries:
       true lid margin on close-up photos. Sets how large a fissure
       difference or scleral show must be before ptosis or lid retraction
       is called. Also used for the pupil diameter.
+
+  - id: kappa_plausible_max_offset_mm
+    value: 1.0
+    unit: mm
+    source: >-
+      BeanHealth engineering estimate — normal angle kappa puts the reflex a fraction of a millimetre nasal of
+      the limbus centre (Basmak H et al., J Refract Surg 2007;23:456-60, doi:10.3928/1081-597X-20070501-06);
+      the 1 mm bound is not from a measured population and needs a clinician.
+    review_status: draft
+    notes: >-
+      The fixing eye's reflex IS at kappa, so in the primary photo one eye's
+      reflex must sit within this distance of the usual kappa
+      (kappa_population_nasal_mm horizontally, the limbus centre
+      vertically). When neither eye's does, the light was not at the camera
+      (daylight or a lamp to one side, no flash) or the patient was not
+      looking at it: no eye can be taken as fixing and no deviation is
+      read. A patient whose true kappa is larger (e.g. a dragged macula)
+      is asked for a clinician examination rather than measured.
+
+  - id: photo_orbit_consistency_mm
+    value: 4.0
+    unit: mm
+    source: >-
+      BeanHealth engineering placeholder — a gross cross-check, set wide enough to cover the canthal
+      asymmetry seen in straight eyes (2.3 mm in a 2026-12-05 test photo) and the Hirschberg ratio's
+      uncertainty; not from a measured population.
+    review_status: draft
+    notes: >-
+      A deviation read from the reflexes must also show in where the irises
+      sit between the eye corners: the two limbus centres' combined nasal
+      shift (limbus rotation radius × sin of the deviation) is compared with
+      the shift the face-mesh canthi show. A disagreement larger than this
+      means a reflex was mislocated (a glint, a second light); the cell is
+      not read rather than reported. It only catches gross errors (about
+      40 PD and more), not small ones.
+
+  - id: photo_landmark_excursion_error_mm
+    value: 0.8
+    unit: mm
+    source: >-
+      BeanHealth engineering placeholder — face-mesh iris landmarks (no traced iris edge) against the
+      face-mesh canthi between two photos; not checked against a ruler.
+    review_status: draft
+    notes: >-
+      Error of one eye's excursion when it is read from the face-mesh iris
+      landmarks because the iris edge could not be traced (lid shading,
+      iris tucked into a corner, no reflex needed). Readings that use it are
+      LOW confidence: they are shown but never refer.
