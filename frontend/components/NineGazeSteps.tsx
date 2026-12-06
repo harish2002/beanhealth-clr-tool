@@ -70,7 +70,7 @@ function photoBadges(o: NinePhotoObservation) {
   if (o.status === "REFUSED") return <Badge tone="bad">{codeText(o.refusal)}</Badge>;
   const bad = o.flags.filter((f) => ["gaze_opposite_to_label", "no_reflex_R", "no_reflex_L"].includes(f));
   const warn = o.flags.filter((f) => ["small_iris", "head_moved", "gaze_not_reached", "face_found_after_padding",
-                                      "ambiguous_reflex_R", "ambiguous_reflex_L"].includes(f));
+                                      "ambiguous_reflex_R", "ambiguous_reflex_L", "duplicate_photo"].includes(f));
   return (
     <span className="flex flex-wrap gap-1">
       {bad.length === 0 && warn.length === 0 && <Badge tone="ok">measured</Badge>}
@@ -113,6 +113,10 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
   const k = 2;
   const cells = Object.fromEntries(result.cells.map((c) => [c.position, c])) as Record<string, NineCell>;
   const photos = result.photos;
+  const perPosition = photos.reduce<Record<string, number>>((n, p) => ({ ...n, [p.observation.position]: (n[p.observation.position] ?? 0) + 1 }), {});
+  const label = (o: NinePhotoObservation) =>
+    `${POSITION_ARROW[o.position]} ${POSITION_LABEL[o.position]}${(perPosition[o.position] ?? 1) > 1 ? ` · photo ${o.take} of ${perPosition[o.position]}` : ""}`;
+  const key = (o: NinePhotoObservation) => `${o.position}-${o.take}`;
   const exc = Object.fromEntries(result.excursions.map((g) => [g.position, g]));
   const sel = cells[openCell];
   const c = result.classification;
@@ -134,10 +138,10 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
         {result.layout_note && <p className="text-[12px] text-clinical-700 bg-clinical-50 border border-clinical-100 rounded-lg px-3 py-2 mb-3">{result.layout_note}</p>}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {photos.map(({ observation: o, images }) => (
-            <figure key={o.position} className="space-y-1.5">
-              <Img src={images.overview} alt={POSITION_LABEL[o.position]} className="w-full aspect-[4/3] object-contain" />
+            <figure key={key(o)} className="space-y-1.5">
+              <Img src={images.overview} alt={label(o)} className="w-full aspect-[4/3] object-contain" />
               <figcaption>
-                <p className="text-[12px] font-medium text-ink-800">{POSITION_ARROW[o.position]} {POSITION_LABEL[o.position]}</p>
+                <p className="text-[12px] font-medium text-ink-800">{label(o)}</p>
                 <div className="mt-1">{photoBadges(o)}</div>
                 {o.refusal_detail && <p className="text-[11px] text-red-700 mt-1">{o.refusal_detail}</p>}
               </figcaption>
@@ -150,8 +154,8 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             sub="The face mesh gives a first guess; the iris edge is then traced on the full-resolution photo along its left and right arcs only (the lids rarely cover them) and a circle is fitted. Its centre is the reference every measurement is taken from — the pupil is not used, as it cannot be told from a dark iris.">
         <div className="space-y-4">
           {photos.filter((p) => p.observation.status === "OK" || p.observation.eyes.R).map(({ observation: o, images }) => (
-            <div key={o.position} className="grid sm:grid-cols-[160px_1fr] gap-3 items-start">
-              <p className="text-[12.5px] font-medium text-ink-800">{POSITION_ARROW[o.position]} {POSITION_LABEL[o.position]}</p>
+            <div key={key(o)} className="grid sm:grid-cols-[160px_1fr] gap-3 items-start">
+              <p className="text-[12.5px] font-medium text-ink-800">{label(o)}</p>
               <div className="grid grid-cols-2 gap-3">
                 {EYES.map((e) => {
                   const pe = o.eyes[e];
@@ -191,8 +195,8 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             </thead>
             <tbody>
               {photos.map(({ observation: o, images }) => (
-                <tr key={o.position} className="border-b border-ink-50 align-middle">
-                  <td className="py-2 pr-3 whitespace-nowrap text-ink-700">{POSITION_ARROW[o.position]} {POSITION_LABEL[o.position]}</td>
+                <tr key={key(o)} className="border-b border-ink-50 align-middle">
+                  <td className="py-2 pr-3 whitespace-nowrap text-ink-700">{label(o)}</td>
                   {EYES.flatMap((e) => [
                     <td key={`${e}n`} className="text-right px-2">{o.eyes[e]?.reflex_px ? signed(o.eyes[e]?.reflex_nasal_mm) : <span className="text-red-600">none</span>}</td>,
                     <td key={`${e}d`} className="text-right px-2">{signed(o.eyes[e]?.reflex_down_mm)}</td>,
@@ -235,6 +239,11 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
                   ))}
                 </div>
                 <OrbitCheck cell={sel} />
+                <p className="text-[11.5px] text-ink-500 pt-1">
+                  {sel.takes > 1 || sel.primary_takes > 1
+                    ? `Averaged from ${sel.takes} photo${sel.takes === 1 ? "" : "s"} of this gaze${sel.position === "primary" ? "" : ` and ${sel.primary_takes} straight-ahead`}: the photo error falls by √n, never below the photos' own spread.`
+                    : "One photo of this gaze: add up to 3, re-fixating between them, to shrink the photo error."}
+                </p>
                 <p className="text-[11.5px] text-ink-500 pt-1">Confidence {sel.confidence}: {sel.confidence_reasons.map(codeText).join(", ")}.
                   The ratio, kappa and primary-photo parts are shared by every cell and cancel when two gazes are compared.</p>
               </div>

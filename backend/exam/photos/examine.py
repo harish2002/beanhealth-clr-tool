@@ -2,8 +2,9 @@
 BeanHealth CLR — Nine-photo examination, end to end
 ===================================================
 
-    photos (9 gaze + optional 2 head tilt, or one 3 × 3 composite)
+    photos (9 gaze + optional 2 head tilt, up to 3 of each; or one 3 × 3 composite)
       → per photo: face, iris edge, reflex, lids, pupil        (extract)
+      → per position: average its photos                       (fuse)
       → label check against the primary photo                  (measure)
       → deviation grid, ductions, muscle actions, lids, tilt   (measure)
       → rules engine: findings, Parks 3-step, referral         (exam.engine)
@@ -17,7 +18,8 @@ with the request; only measurements leave this function.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+import hashlib
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -27,6 +29,7 @@ from exam.kb.loader import KnowledgeBase
 from exam.photos.annotate import step_images
 from exam.photos.composite import MIRROR, mirror_labels, mirrored, split_composite
 from exam.photos.extract import PHOTO_EXTRACT_VERSION, PhotoTrace, extract_photo
+from exam.photos.fuse import fuse_takes
 from exam.photos.interpret import classify, draft_entries
 from exam.photos.measure import (
     PHOTO_MEASUREMENT_VERSION,
@@ -40,7 +43,9 @@ from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, PhotoExamResult, 
 from utils.constants import FULL_RES_MAX_DIMENSION
 from utils.image_utils import downscale_if_needed
 
-PHOTO_EXAM_VERSION = "1.0.0"
+PHOTO_EXAM_VERSION = "1.1.0"
+# Photos averaged per position at most (engineering limit: upload size and time).
+MAX_PHOTOS_PER_POSITION = 3
 
 MEASUREMENT_KB_IDS = (
     "iris_diameter_mm", "hirschberg_ratio_deg_per_mm", "hirschberg_ratio_default_sd_pd_per_mm",
@@ -51,7 +56,8 @@ MEASUREMENT_KB_IDS = (
 )
 
 LIMITATIONS = [
-    "One photo per gaze: fixation on each target is not verified; a photo taken mid-movement reads wrong.",
+    "At most three photos per gaze are averaged; fixation on each target is not verified, and photos "
+    "taken in a burst without re-fixating share their fixation error (the KB per-photo error is the floor).",
     "Near fixation; no 6 m distance measurement.",
     "No cover test: latent (phoria) and intermittent deviations that are controlled in the photo are not seen.",
     "Kappa is assumed equal in both eyes; a difference between them shifts every horizontal reading.",
@@ -81,37 +87,69 @@ def _side_votes(obs: Dict[str, PhotoObservation]) -> List[float]:
     return votes
 
 
-def examine_photos(images: Dict[str, np.ndarray], composite: Optional[np.ndarray] = None,
+Images = Dict[str, Union[np.ndarray, Sequence[np.ndarray]]]
+
+
+def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
                    kb: Optional[KnowledgeBase] = None, with_images: bool = True) -> PhotoExamResult:
     """
-    images:    {position: RGB photo}; positions from ALL_POSITIONS (any subset — at least "primary").
+    images:    {position: RGB photo, or a list of up to MAX_PHOTOS_PER_POSITION photos of it};
+               positions from ALL_POSITIONS (any subset — at least "primary").
     composite: one 3 × 3 montage instead of the nine gaze photos (head-tilt photos still come in `images`).
     """
     kb = kb or load_kb()
     pkb = PhotoKB(kb)
     layout_note = None
-    photos = dict(images)
+    photos: Dict[str, List[np.ndarray]] = {
+        pos: [v] if isinstance(v, np.ndarray) else list(v) for pos, v in images.items()}
     if composite is not None:
-        photos.update(split_composite(composite))
+        photos.update({pos: [tile] for pos, tile in split_composite(composite).items()})
         layout_note = "Composite split into 9 tiles, read as the examiner's view (left column = patient's right gaze)."
     unknown = set(photos) - set(ALL_POSITIONS)
     if unknown:
         raise ValueError(f"unknown positions {sorted(unknown)}; expected {list(ALL_POSITIONS)}")
-    full = {pos: downscale_if_needed(img, max_dim=FULL_RES_MAX_DIMENSION) for pos, img in photos.items()}
+    photos = {pos: imgs for pos, imgs in photos.items() if imgs}
+    too_many = sorted(pos for pos, imgs in photos.items() if len(imgs) > MAX_PHOTOS_PER_POSITION)
+    if too_many:
+        raise ValueError(f"at most {MAX_PHOTOS_PER_POSITION} photos per position; too many for {too_many}")
+    full = {pos: [downscale_if_needed(img, max_dim=FULL_RES_MAX_DIMENSION) for img in imgs]
+            for pos, imgs in photos.items()}
 
-    obs: Dict[str, PhotoObservation] = {}
-    traces: Dict[str, PhotoTrace] = {}
-    for pos, img in full.items():
-        obs[pos], traces[pos] = extract_photo(img, pos, kb)
+    raw: Dict[str, List[PhotoObservation]] = {}
+    traces: Dict[str, List[PhotoTrace]] = {}
+    for pos, imgs in full.items():
+        raw[pos], traces[pos] = [], []
+        seen: Dict[str, int] = {}
+        for i, img in enumerate(imgs):
+            digest = hashlib.sha1(np.ascontiguousarray(img).tobytes()).hexdigest()
+            if digest in seen:
+                # The same image again: shown, flagged, never averaged (it adds no information).
+                first = raw[pos][seen[digest]]
+                raw[pos].append(first.model_copy(update={"take": i + 1, "flags": [*first.flags, "duplicate_photo"]}))
+                traces[pos].append(traces[pos][seen[digest]])
+                continue
+            seen[digest] = i
+            o, t = extract_photo(img, pos, kb)
+            raw[pos].append(o.model_copy(update={"take": i + 1}))
+            traces[pos].append(t)
+    obs = {pos: fuse_takes(takes) for pos, takes in raw.items()}
 
     if composite is not None and mirrored(_side_votes(obs)):
-        obs = {MIRROR.get(k, k): v.model_copy(update={"position": MIRROR.get(k, k)}) for k, v in obs.items()}
+        def flip(o: PhotoObservation) -> PhotoObservation:
+            return o.model_copy(update={"position": MIRROR.get(o.position, o.position)})
+        obs = {MIRROR.get(k, k): flip(v) for k, v in obs.items()}
+        raw = {MIRROR.get(k, k): [flip(o) for o in v] for k, v in raw.items()}
         traces = {MIRROR.get(k, k): v for k, v in traces.items()}
         full = mirror_labels(full)
         layout_note = ("Composite split into 9 tiles. The side columns moved opposite to the examiner's-view "
                        "layout, so the montage was read as the patient's view (left column = patient's left gaze).")
 
     obs = apply_label_checks(obs, pkb)
+    # Each uploaded photo is shown with the same checks, against the averaged primary.
+    if "primary" in obs:
+        raw = {pos: takes if pos == "primary" else
+               [apply_label_checks({"primary": obs["primary"], pos: t}, pkb)[pos] for t in takes]
+               for pos, takes in raw.items()}
     measurements, fix, cells, excursions, actions = measure_photos(obs, pkb)
     engine = evaluate(measurements, kb)
     drafts = draft_entries(engine, kb, MEASUREMENT_KB_IDS)
@@ -120,11 +158,12 @@ def examine_photos(images: Dict[str, np.ndarray], composite: Optional[np.ndarray
     order = [p for p in ALL_POSITIONS if p in obs]
     results = []
     for pos in order:
-        imgs = step_images(full[pos], obs[pos], traces[pos]) if with_images else None
-        results.append(PhotoResult(observation=obs[pos], images=imgs or StepImages()))
+        for img, o, trace in zip(full[pos], raw[pos], traces[pos]):
+            pics = step_images(img, o, trace) if with_images else None
+            results.append(PhotoResult(observation=o, images=pics or StepImages()))
     ratio = pkb.ratio
     return PhotoExamResult(
-        photos=results, layout_note=layout_note, fixing_eye=fix, cells=cells, excursions=excursions,
+        photos=results, positions=[obs[p] for p in order], layout_note=layout_note, fixing_eye=fix, cells=cells, excursions=excursions,
         muscle_actions=actions, measurements=measurements, engine=engine, classification=classification,
         hirschberg_pd_per_mm=Measured(value=ratio, error=pkb.ratio_sd, confidence="MODERATE"),
         limitations=LIMITATIONS,

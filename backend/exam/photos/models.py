@@ -51,6 +51,7 @@ PhotoFlag = Literal[
     "gaze_not_reached",           # the eyes moved less than photo_min_excursion_mm
     "gaze_opposite_to_label",     # the eyes moved away from the labelled gaze — mislabelled or mirrored
     "pupil_not_found_R", "pupil_not_found_L",
+    "duplicate_photo",            # the same image as an earlier photo of this position — not averaged again
 ]
 
 
@@ -94,6 +95,17 @@ class PhotoObservation(Strict):
     roll_deg: Optional[float] = None          # outer-canthus line; reflex offsets are de-rotated by it
     eyes: Dict[Eye, PhotoEye] = Field(default_factory=dict)
     flags: List[PhotoFlag] = Field(default_factory=list)
+    # Up to three photos of one position are averaged (exam.photos.fuse).
+    # On an uploaded photo: take = which one (1-based). On the averaged
+    # observation the measurement reads: takes = photos averaged for the
+    # reflex values, orbit_takes = for the iris-edge eye-in-orbit positions,
+    # landmark_takes = for the face-mesh iris positions, scatter_mm = their
+    # spread (SD, mm) — see fuse.SCATTER_KEYS.
+    take: int = 1
+    takes: int = 1
+    orbit_takes: int = 1
+    landmark_takes: int = 1
+    scatter_mm: Dict[str, float] = Field(default_factory=dict)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -120,6 +132,8 @@ class CellDerivation(Strict):
     orbit_expected_mm: Optional[float] = None # what the reflex reading's deviation implies
     confidence: Optional[Confidence] = None
     confidence_reasons: List[str] = Field(default_factory=list)
+    takes: int = 1                            # photos averaged for this position
+    primary_takes: int = 1                    # photos averaged for the primary position (κ)
 
 
 class EyeExcursion(Strict):
@@ -140,6 +154,9 @@ class GazeExcursion(Strict):
     # not traced in one of the two photos, so both are read from the face-mesh
     # iris landmarks, with a larger error, at LOW confidence (never refers).
     source: Optional[Literal["iris_edge", "face_mesh"]] = None
+    takes: int = 1                            # gaze photos averaged
+    primary_takes: int = 1
+    error_mm: Optional[float] = None          # one excursion's error after averaging
 
 
 class MuscleAction(Strict):
@@ -217,7 +234,8 @@ class PhotoResult(Strict):
 
 
 class PhotoExamResult(Strict):
-    photos: List[PhotoResult]
+    photos: List[PhotoResult]                 # every uploaded photo (several per position possible)
+    positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
     layout_note: Optional[str] = None         # how a composite was split / re-oriented
     fixing_eye: FixingEye
     cells: List[CellDerivation]

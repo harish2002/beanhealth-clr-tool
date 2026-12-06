@@ -29,8 +29,8 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
   const c = result.classification;
   const tier = TIER_STYLE[c.referral_tier];
   const cells = Object.fromEntries(result.cells.map((x) => [x.position, x]));
-  const strips = Object.fromEntries(result.photos.map((p) => [p.observation.position, p.images.strip]));
-  const primary = result.photos.find(p => p.observation.position === "primary");
+  const strips = Object.fromEntries(result.photos.filter((p) => p.observation.take === 1).map((p) => [p.observation.position, p.images.strip]));
+  const primary = result.photos.find(p => p.observation.position === "primary" && p.observation.take === 1);
   const eyes = result.measurements.eyes;
   const findings = result.engine.findings.filter((f) => f.status === "REPORTED" ? f.abnormal : true);
   const actions = result.muscle_actions.filter((a) => a.state !== "NOT_READ");
@@ -57,7 +57,7 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
         <p className="text-[11.5px] text-ink-700 mt-0.5">{c.referral_text}</p>
         <p className="text-[15px] font-semibold mt-2">{c.positions_measured} of {c.positions_total} gaze positions measured</p>
         <p>{result.cells.filter(x => x.status === "OK").map(x => POSITION_LABEL[x.position]).join(" · ")}</p>
-        {result.photos.filter(p => p.observation.flags.length && cells[p.observation.position]?.status === "OK").map(({observation: o}) =>
+        {result.positions.filter(o => o.flags.length && cells[o.position]?.status === "OK").map((o) =>
           <p key={o.position}>{POSITION_LABEL[o.position]} · {o.flags.map(codeText).join(", ")}</p>)}
         <p>{c.muscles_read} of {c.muscles_total} muscle actions measured</p>
       </section>

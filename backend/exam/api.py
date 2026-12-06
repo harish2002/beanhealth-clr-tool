@@ -24,8 +24,9 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, Response
+from starlette.datastructures import UploadFile as StarletteUpload
 
 from exam.calibration import Calibration, calibrate
 from exam.capture import CaptureSession, FrameObservation, ProtocolPlan, build_plan
@@ -38,6 +39,7 @@ from exam.models import Protocol, Strict
 from exam.report import ExamReport, ReportPatient, build_report, render_html, render_pdf
 from exam.qc import SessionQC, run_qc
 from exam.photos import PhotoExamResult, examine_photos
+from exam.photos.examine import MAX_PHOTOS_PER_POSITION
 from exam.tier2 import CoverTestResult, CoverTestSession, analyse_cover_test
 from utils.image_utils import downscale_if_needed, load_image_from_bytes
 
@@ -191,20 +193,24 @@ async def _read(upload: Optional[UploadFile], name: str):
                             detail=f"'{name}' is not a valid image. Please upload a JPEG or PNG.")
 
 
-@router.post("/photos/analyse", response_model=PhotoExamResult)
+_PHOTO_FIELDS = {
+    "primary": f"straight ahead — {_PHOTO}",
+    "right": "the patient looks to THEIR right", "left": "the patient looks to their left",
+    "up": "looks up", "down": "looks down", "up_right": "up and to their right", "up_left": "up and to their left",
+    "down_right": "down and to their right", "down_left": "down and to their left",
+    "tilt_right": "looking straight, head tilted to the right shoulder",
+    "tilt_left": "looking straight, head tilted to the left shoulder",
+}
+
+
+@router.post("/photos/analyse", response_model=PhotoExamResult, openapi_extra={"requestBody": {"content": {
+    "multipart/form-data": {"schema": {"type": "object", "properties": {
+        **{name: {"type": "array", "maxItems": 3, "description": desc,
+                  "items": {"type": "string", "format": "binary"}} for name, desc in _PHOTO_FIELDS.items()},
+        "composite": {"type": "string", "format": "binary",
+                      "description": "one 3 × 3 montage of the nine gazes instead"}}}}}}})
 async def post_photos_analyse(
-    primary: Optional[UploadFile] = File(None, description=f"straight ahead — {_PHOTO}"),
-    right: Optional[UploadFile] = File(None, description="the patient looks to THEIR right"),
-    left: Optional[UploadFile] = File(None, description="the patient looks to their left"),
-    up: Optional[UploadFile] = File(None),
-    down: Optional[UploadFile] = File(None),
-    up_right: Optional[UploadFile] = File(None),
-    up_left: Optional[UploadFile] = File(None),
-    down_right: Optional[UploadFile] = File(None),
-    down_left: Optional[UploadFile] = File(None),
-    tilt_right: Optional[UploadFile] = File(None, description="looking straight, head tilted to the right shoulder"),
-    tilt_left: Optional[UploadFile] = File(None, description="looking straight, head tilted to the left shoulder"),
-    composite: Optional[UploadFile] = File(None, description="one 3 × 3 montage of the nine gazes instead"),
+    request: Request,
     images: bool = Query(True, description="include the step-by-step pictures"),
 ) -> PhotoExamResult:
     """
@@ -212,16 +218,23 @@ async def post_photos_analyse(
     edge, the reflex, lids and pupils (with pictures); the deviation grid with
     its working and error budget; ductions and muscle actions; the rules
     engine's findings; the plain-language classification and referral.
+    Each position takes up to 3 photos (repeat the field); they are averaged.
     Photos are processed in memory and discarded with the request.
     """
-    uploads = dict(primary=primary, right=right, left=left, up=up, down=down, up_right=up_right,
-                   up_left=up_left, down_right=down_right, down_left=down_left,
-                   tilt_right=tilt_right, tilt_left=tilt_left)
+    # The form is read directly: list-of-file fields are not parsed reliably by
+    # every FastAPI version, and one position may carry up to three files.
+    form = await request.form()
     photos = {}
-    for name, f in uploads.items():
-        img = await _read(f, name)
-        if img is not None:
-            photos[name] = img
+    for name in _PHOTO_FIELDS:
+        files = [f for f in form.getlist(name) if isinstance(f, StarletteUpload)]
+        if len(files) > MAX_PHOTOS_PER_POSITION:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail=f"At most {MAX_PHOTOS_PER_POSITION} photos per position ('{name}').")
+        imgs = [img for f in files if (img := await _read(f, name)) is not None]
+        if imgs:
+            photos[name] = imgs
+    comp = form.get("composite")
+    composite = comp if isinstance(comp, StarletteUpload) else None
     montage = await _read(composite, "composite")
     if montage is None and "primary" not in photos:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

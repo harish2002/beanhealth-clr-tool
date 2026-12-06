@@ -325,12 +325,14 @@ export async function postExamReport(
  * the server and discarded with the request.
  */
 export async function analyseNineGaze(
-  photos:    Partial<Record<NineGazePosition, File>>,
+  photos:    Partial<Record<NineGazePosition, File[]>>,
   composite: File | null,
 ): Promise<NineGazeResult> {
   const form = new FormData();
-  for (const [pos, file] of Object.entries(photos)) {
-    if (file && !(composite && !pos.startsWith("tilt_"))) form.append(pos, file);
+  // Up to three photos per position: the field is repeated, the server averages them.
+  for (const [pos, files] of Object.entries(photos)) {
+    if (composite && !pos.startsWith("tilt_")) continue;
+    for (const file of files ?? []) form.append(pos, file);
   }
   if (composite) form.append("composite", composite);
   try {

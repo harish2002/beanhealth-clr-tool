@@ -412,3 +412,116 @@ def test_api_needs_a_primary_photo():
     from main import app
     r = TestClient(app).post("/exam/photos/analyse")
     assert r.status_code == 422 and "primary" in r.json()["detail"]
+
+
+# ─────────────────────────────────────────────────────────────
+# Several photos per gaze, averaged (exam.photos.fuse)
+# ─────────────────────────────────────────────────────────────
+
+def nudge(o: PhotoObservation, take: int, nasal_mm: float = 0.0, flags=()) -> PhotoObservation:
+    """Another photo of the same position: the right eye's reflex moved by nasal_mm (photo noise)."""
+    eyes = dict(o.eyes)
+    eyes["R"] = eyes["R"].model_copy(update={"reflex_nasal_mm": eyes["R"].reflex_nasal_mm + nasal_mm})
+    return o.model_copy(update={"take": take, "eyes": eyes, "flags": [*o.flags, *flags]})
+
+
+def fused(obs: Dict[str, PhotoObservation], spread_mm: float, n: int = 3, flags_on: Tuple[int, ...] = ()
+          ) -> Dict[str, PhotoObservation]:
+    from exam.photos.fuse import fuse_takes
+    offsets = [0.0, spread_mm, -spread_mm][:n]
+    return {pos: fuse_takes([nudge(o, i + 1, d, ("ambiguous_reflex_R",) if i in flags_on else ())
+                             for i, d in enumerate(offsets)]) for pos, o in obs.items()}
+
+
+class TestRepeatPhotos:
+
+    def test_average_keeps_the_reading(self, kb, pkb):
+        one = run(kb, pkb, photos(pkb, left_exo_20))[2]
+        three = run(kb, pkb, fused(photos(pkb, left_exo_20), 0.05))[2]
+        for a, b in zip(one, three):
+            assert b.takes == 3 and b.primary_takes == 3
+            assert b.horizontal_pd.value == pytest.approx(a.horizontal_pd.value, abs=0.05)
+
+    def test_three_consistent_photos_shrink_the_photo_error(self, kb, pkb):
+        one = {c.position: c for c in run(kb, pkb, photos(pkb, ortho))[2]}
+        three = {c.position: c for c in run(kb, pkb, fused(photos(pkb, ortho), 0.01))[2]}
+        for pos in ("primary", "right", "up_left"):
+            assert three[pos].error_terms_pd["photo"] == pytest.approx(one[pos].error_terms_pd["photo"] / math.sqrt(3), abs=1e-3)
+            assert three[pos].horizontal_pd.error < one[pos].horizontal_pd.error
+            # every term is still there
+            assert set(three[pos].error_terms_pd) == set(one[pos].error_terms_pd)
+
+    def test_scattered_photos_are_not_more_precise_than_they_look(self, kb, pkb):
+        """Photos that disagree set the error themselves: the KB floor is not used when the spread is larger."""
+        three = {c.position: c for c in run(kb, pkb, fused(photos(pkb, ortho), 0.5))[2]}
+        from exam.photos.fuse import fuse_takes
+        o = photos(pkb, ortho)["right"]
+        f = fuse_takes([nudge(o, 1), nudge(o, 2, 0.5), nudge(o, 3, -0.5)])
+        spread_pd = pkb.ratio * f.scatter_mm["reflex_sum_h"]
+        assert spread_pd > pkb.photo_pd
+        assert three["right"].error_terms_pd["photo"] >= spread_pd / math.sqrt(3) - 1e-9
+
+    def test_ambiguous_photo_is_left_out_when_a_clear_one_exists(self, kb, pkb):
+        obs = photos(pkb, ortho)
+        from exam.photos.fuse import fuse_takes
+        o = obs["primary"]
+        f = fuse_takes([nudge(o, 1, 3.0, ("ambiguous_reflex_R",)), nudge(o, 2), nudge(o, 3)])
+        assert f.takes == 2 and "ambiguous_reflex_R" not in f.flags
+        assert f.eyes["R"].reflex_nasal_mm == pytest.approx(o.eyes["R"].reflex_nasal_mm)
+        g = fuse_takes([nudge(o, 1, 0.0, ("ambiguous_reflex_R",)), nudge(o, 2, 0.0, ("ambiguous_reflex_R",))])
+        assert "ambiguous_reflex_R" in g.flags          # only ambiguous photos: still LOW
+
+    def test_duplicate_photo_is_not_averaged(self, kb, pkb):
+        from exam.photos.fuse import fuse_takes
+        o = photos(pkb, ortho)["primary"]
+        dup = o.model_copy(update={"take": 2, "flags": ["duplicate_photo"]})
+        assert fuse_takes([nudge(o, 1), dup]).takes == 1
+
+    def test_refused_photo_does_not_enter_the_average(self, kb, pkb):
+        from exam.photos.fuse import fuse_takes
+        o = photos(pkb, ortho)["primary"]
+        refused = o.model_copy(update={"status": "REFUSED", "refusal": "iris_edge_not_found", "take": 2})
+        f = fuse_takes([nudge(o, 1), refused])
+        assert f.status == "OK" and f.takes == 1
+
+    def test_excursion_error_shrinks_with_repeats(self, kb, pkb):
+        one = {g.position: g for g in run(kb, pkb, photos(pkb, ortho))[3]}
+        three = {g.position: g for g in run(kb, pkb, fused(photos(pkb, ortho), 0.0))[3]}
+        assert three["right"].error_mm == pytest.approx(one["right"].error_mm / math.sqrt(3))
+
+    def test_five_pd_incomitance_needs_less_with_three_photos(self, kb, pkb):
+        """The point of the change: the gaze-to-gaze margin (k × own error) is smaller."""
+        def diff_error(cells):
+            c = {x.position: x for x in cells}
+            a, b = c["right"].horizontal_pd, c["left"].horizontal_pd
+            own = lambda m: math.sqrt(max(m.error ** 2 - sum(v ** 2 for v in m.shared.values()), 0.0))
+            return math.hypot(own(a), own(b))
+        one = diff_error(run(kb, pkb, photos(pkb, ortho))[2])
+        three = diff_error(run(kb, pkb, fused(photos(pkb, ortho), 0.01))[2])
+        assert three < 0.7 * one
+
+
+def test_api_refuses_more_than_three_photos_per_position():
+    from fastapi.testclient import TestClient
+    from main import app
+    f = ("p.png", b"\x89PNG\r\n\x1a\n" + b"0" * 10, "image/png")
+    r = TestClient(app).post("/exam/photos/analyse", files=[("primary", f)] * 4)
+    assert r.status_code == 422 and "At most 3" in r.json()["detail"]
+
+
+def test_api_does_not_average_a_photo_with_itself():
+    """The same photo uploaded twice: both shown, counted once."""
+    from fastapi.testclient import TestClient
+    from main import app
+    try:
+        data = TEST_IMAGE.read_bytes()
+    except PermissionError:
+        pytest.skip("reference photo not readable here")
+    f = ("p.jpg", data, "image/jpeg")
+    r = TestClient(app).post("/exam/photos/analyse?images=false", files=[("primary", f), ("primary", f)])
+    assert r.status_code == 200, r.text[:300]
+    body = r.json()
+    assert [p["observation"]["take"] for p in body["photos"]] == [1, 2]
+    # The same file twice is one measurement, not two: flagged, and the error does not shrink.
+    assert "duplicate_photo" in body["photos"][1]["observation"]["flags"]
+    assert body["positions"][0]["takes"] == 1 and body["cells"][0]["takes"] == 1

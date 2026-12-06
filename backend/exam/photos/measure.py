@@ -36,8 +36,11 @@ nearer one as κ would turn the light's offset into a deviation (a straight-
 eyed patient once read 110 PD this way). Then no deviation is read at all.
 
 Errors (one sigma, PD), added in quadrature — none dropped:
-    photo          photo_method_error_pd per photo used (primary + gaze photo
-                   for an eccentric horizontal cell: κ comes from primary)
+    photo          photo_method_error_pd per photo set used (primary + gaze set
+                   for an eccentric horizontal cell: κ comes from primary).
+                   Up to three photos per position are averaged first
+                   (exam.photos.fuse): a set's error is the per-photo error
+                   or the photos' own spread, whichever is larger, over √n
     landmarks      photo_landmark_error_px on the reflex and the iris centre,
                    in mm by each eye's own scale, × ratio
     kappa          interocular_kappa_difference_sd_mm × ratio
@@ -53,8 +56,8 @@ between the eye corners (their combined nasal shift ≈ rotation radius ×
 sin H; a version cancels). Off by more than KB photo_orbit_consistency_mm,
 a reflex was mislocated and the cell is not read.
 
-Confidence: MODERATE (the KB default Hirschberg ratio is always in use; a
-single photo per gaze); LOW when the photo is small, the head moved, or more
+Confidence: MODERATE (the KB default Hirschberg ratio is always in use; at
+most three photos per gaze); LOW when the photo is small, the head moved, or more
 than one bright spot could have been the reflex — LOW never refers.
 A gaze photo whose eyes did not reach the gaze (or moved the other way) is
 not a reading of that gaze: its cell is INSUFFICIENT_DATA.
@@ -272,25 +275,31 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
                               kappa_mm=kappa, horizontal_mm=h_mm, orbit_nasal_mm=orbit, orbit_expected_mm=expected)
     slope_h, slope_v = _pd_per_deg(h_deg) * kb.deg_per_mm, _pd_per_deg(v_deg) * kb.deg_per_mm   # PD per mm here
 
+    # Several photos of a position were averaged (exam.photos.fuse): the
+    # per-photo parts of the error fall by √n, but never below the spread
+    # the photos themselves show.
+    n_o, n_p = max(o.takes, 1), max(primary.takes, 1)
+    sc_o, sc_p = o.scatter_mm, primary.scatter_mm
     loc_R, loc_L = _loc_mm(eR, kb), _loc_mm(eL, kb)
     is_primary = position == "primary"
     fix_loc = _loc_mm(primary.eyes[fix.eye], kb)                       # type: ignore[index]
     # κ is the fixing eye's primary reading: in the primary cell it cancels that eye's own term.
     if is_primary:
-        h_loc_mm = math.hypot(loc_R, loc_L)
-        photos = 1
+        h_loc_mm = math.hypot(loc_R, loc_L) / math.sqrt(n_o)
+        primary_part = photo_h = _set_error(kb.photo_pd, slope_h * sc_o.get("reflex_diff_h", 0.0), n_o)
     else:
-        h_loc_mm = math.sqrt(4 * fix_loc ** 2 + loc_R ** 2 + loc_L ** 2)
-        photos = 2
+        h_loc_mm = math.sqrt(4 * fix_loc ** 2 / n_p + (loc_R ** 2 + loc_L ** 2) / n_o)
+        primary_part = _set_error(kb.photo_pd, slope_h * 2.0 * sc_p.get(f"reflex_n_{fix.eye}", 0.0), n_p)
+        photo_h = math.hypot(_set_error(kb.photo_pd, slope_h * sc_o.get("reflex_sum_h", 0.0), n_o), primary_part)
     terms_h = {
-        "photo": kb.photo_pd * math.sqrt(photos),
+        "photo": photo_h,
         "landmarks": slope_h * h_loc_mm,
         "kappa_assumption": slope_h * kb.kappa_sd_mm,
         "hirschberg_ratio": slope_h * abs(h_mm) * kb.ratio_rel,
     }
     terms_v = {
-        "photo": kb.photo_pd,
-        "landmarks": slope_v * math.hypot(loc_R, loc_L),
+        "photo": _set_error(kb.photo_pd, slope_v * sc_o.get("reflex_diff_v", 0.0), n_o),
+        "landmarks": slope_v * math.hypot(loc_R, loc_L) / math.sqrt(n_o),
         "kappa_assumption": slope_v * kb.kappa_sd_mm,
         "hirschberg_ratio": slope_v * abs(v_mm) * kb.ratio_rel,
     }
@@ -303,8 +312,8 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     shared_h = {
         "hirschberg_ratio": math.copysign(terms_h["hirschberg_ratio"], h_mm),
         "kappa_assumption": terms_h["kappa_assumption"],
-        "primary_photo": kb.photo_pd,
-        "primary_fixing_eye_landmarks": slope_h * (1.0 if is_primary else 2.0) * fix_loc,
+        "primary_photo": primary_part,
+        "primary_fixing_eye_landmarks": slope_h * (1.0 if is_primary else 2.0) * fix_loc / math.sqrt(n_p),
     }
     shared_v = {
         "hirschberg_ratio_v": math.copysign(terms_v["hirschberg_ratio"], v_mm),
@@ -317,7 +326,14 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
         vertical_pd=Measured(value=v, error=err_v, confidence=conf, shared=shared_v),
         error_terms_pd={k: round(t, 3) for k, t in terms_h.items()},
         confidence=conf, confidence_reasons=reasons, orbit_nasal_mm=orbit, orbit_expected_mm=expected,
+        takes=n_o, primary_takes=n_p,
     )
+
+
+def _set_error(per_photo: float, observed: float, n: int) -> float:
+    """One position's photo error after averaging n photos: the KB per-photo
+    error or the photos' own spread, whichever is larger, over √n."""
+    return max(per_photo, observed) / math.sqrt(max(n, 1))
 
 
 # ─────────────────────────────────────────────────────────────
@@ -402,17 +418,30 @@ def excursion(o: Optional[PhotoObservation], primary: Optional[PhotoObservation]
         reason = "gaze_not_reached"
     elif change is not None and change > kb.head_still_deg:
         reason = "head_moved"
+    # Averaged photos: one excursion's error over √n on each side, never below the photos' own spread.
+    if source == "iris_edge":
+        n_o, n_p, per, key = max(o.orbit_takes, 1), max(primary.orbit_takes, 1), kb.excursion_mm, "orbit"
+    else:
+        n_o, n_p, per, key = max(o.landmark_takes, 1), max(primary.landmark_takes, 1), kb.landmark_excursion_mm, "landmark_orbit"
+    err = per * math.sqrt((1.0 / n_o + 1.0 / n_p) / 2.0)
+    for e in EYES:
+        so, sp = o.scatter_mm.get(f"{key}_{e}", 0.0), primary.scatter_mm.get(f"{key}_{e}", 0.0)
+        err = max(err, math.sqrt(so ** 2 / n_o + sp ** 2 / n_p))
     return GazeExcursion(position=position, status="NOT_READ" if reason else "OK", reason=reason,
-                         eyes=eyes, head_change_deg=change, source=source)  # type: ignore[arg-type]
+                         eyes=eyes, head_change_deg=change, source=source,  # type: ignore[arg-type]
+                         takes=n_o, primary_takes=n_p, error_mm=err)
 
 
-def _ratio(a: float, b: float, kb: PhotoKB, source: Optional[str] = "iris_edge") -> Optional[Measured]:
+def _ratio(a: float, b: float, kb: PhotoKB, source: Optional[str] = "iris_edge",
+           error_mm: Optional[float] = None) -> Optional[Measured]:
     """a / b with the excursion error on both, or None when the yoke barely moved."""
     if b < kb.min_excursion_mm:
         return None
     f = a / b
     # Face-mesh positions carry a larger error and are LOW confidence: shown, never referred on.
     e_mm, conf = (kb.landmark_excursion_mm, "LOW") if source == "face_mesh" else (kb.excursion_mm, "MODERATE")
+    if error_mm is not None:
+        e_mm = error_mm
     err = math.sqrt(e_mm ** 2 + (f * e_mm) ** 2) / b
     return Measured(value=f, error=max(err, 1e-6), confidence=conf)      # type: ignore[arg-type]
 
@@ -424,7 +453,7 @@ def ductions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> Dict[str, Dic
             g = excursions.get(gaze)
             if g is None or g.status != "OK":
                 continue
-            m = _ratio(g.eyes[e].along_mm, g.eyes[fellow(e)].along_mm, kb, g.source)
+            m = _ratio(g.eyes[e].along_mm, g.eyes[fellow(e)].along_mm, kb, g.source, g.error_mm)
             if m is not None:
                 out[e][direction] = m                                    # type: ignore[index]
     return out
@@ -452,7 +481,7 @@ def muscle_actions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> List[Mu
             def comp(x: str) -> float:
                 ex = g.eyes[x]                                            # type: ignore[union-attr]
                 return ex.right_mm * math.copysign(1, ux) if axis == "horizontal" else ex.up_mm * math.copysign(1, uy)
-            r = _ratio(comp(eye), comp(fellow(eye)), kb, g.source)
+            r = _ratio(comp(eye), comp(fellow(eye)), kb, g.source, g.error_mm)
             if r is None:
                 out.append(MuscleAction(**base, state="NOT_READ",                                       # type: ignore[arg-type]
                                         detail=f"the yoke eye moved too little in {gaze} gaze to compare"))

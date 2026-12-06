@@ -112,6 +112,7 @@ const CODE_TEXT: Record<string, string> = {
   orbit_check_unavailable: "iris position between the eye corners not measured",
   ambiguous_reflex: "more than one bright spot could be the reflex",
   ambiguous_reflex_R: "right eye: more than one bright spot could be the reflex",
+  duplicate_photo: "the same image as an earlier photo of this gaze: counted once, not averaged",
   ambiguous_reflex_L: "left eye: more than one bright spot could be the reflex",
 };
 

@@ -557,6 +557,11 @@ export interface NinePhotoObservation {
   roll_deg:       number | null;
   eyes:           Partial<Record<ExamEye, NinePhotoEye>>;
   flags:          string[];
+  take:           number;                  // which photo of this position (1-based)
+  takes:          number;                  // averaged observation: photos averaged for the reflex
+  orbit_takes:    number;                  // … for the iris-edge eye position
+  landmark_takes: number;                  // … for the face-mesh iris position
+  scatter_mm:     Record<string, number>;  // SD across the averaged photos
 }
 
 export interface NineStepImages {
@@ -584,6 +589,8 @@ export interface NineCell {
   confidence_reasons: string[];
   orbit_nasal_mm:     number | null;   // irises' combined nasal shift between the eye corners
   orbit_expected_mm:  number | null;   // what the reflex reading's deviation implies
+  takes:              number;          // photos averaged for this position
+  primary_takes:      number;          // photos averaged for the straight-ahead position
 }
 
 export interface NineEyeExcursion { right_mm: number; up_mm: number; along_mm: number; degrees: number }
@@ -595,6 +602,9 @@ export interface NineGazeExcursion {
   eyes:            Partial<Record<ExamEye, NineEyeExcursion>>;
   head_change_deg: number | null;
   source:          "iris_edge" | "face_mesh" | null;   // face_mesh: iris edge not traced → LOW confidence
+  takes:           number;
+  primary_takes:   number;
+  error_mm:        number | null;     // one excursion's error after averaging
 }
 
 export interface NineMuscleAction {
@@ -660,7 +670,8 @@ export interface NineEngineResult extends Omit<ExamEngineResult, "findings"> {
 }
 
 export interface NineGazeResult {
-  photos:               { observation: NinePhotoObservation; images: NineStepImages }[];
+  photos:               { observation: NinePhotoObservation; images: NineStepImages }[];   // every uploaded photo
+  positions:            NinePhotoObservation[];   // averaged per position — what was measured
   layout_note:          string | null;
   fixing_eye:           { eye: ExamEye | null; kappa_mm: number | null; detail: string; refusal: string | null };
   cells:                NineCell[];

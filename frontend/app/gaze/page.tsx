@@ -32,7 +32,7 @@ export default function GazePage() {
   const [view, setView] = useState<"steps" | "report">("steps");
   const [examDate] = useState(() => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }));
 
-  const ready = upload.mode === "separate" && !!upload.photos.primary;
+  const ready = upload.mode === "separate" && !!upload.photos.primary?.length;
 
   async function analyse() {
     setBusy(true);
@@ -90,6 +90,7 @@ export default function GazePage() {
                   <p className="font-semibold text-ink-900">Taking the photos</p>
                   <p>Phone at about 40 cm, flash or torch on, at eye level.</p>
                   <p>Keep the head still; the patient follows a target with the eyes only — about 30° to each side, up and down.</p>
+                  <p>Take up to 3 photos of each gaze: between photos, let the patient look away and back to the target. They are averaged, which makes small differences between gazes measurable.</p>
                   <p>Lift the upper lids gently for down-gaze if they cover the iris.</p>
                   <p>Remove glasses. Use the rear camera; photos must not be mirrored.</p>
                 </div>
