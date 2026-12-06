@@ -70,10 +70,11 @@ const REASON_TIP: Record<string, string> = {
 
 function InconclusiveScreen({
   result,
-  onRetry,
+  onRetry, onNewPatient,
 }: {
   result:  StreamInconclusiveResponse;
   onRetry: () => void;
+  onNewPatient: () => void;
 }) {
   const tip        = REASON_TIP[result.reason];
   const title      = REASON_TITLE[result.reason] ?? "Screening incomplete";
@@ -185,8 +186,9 @@ function InconclusiveScreen({
           )}
 
           <button onClick={onRetry} className="btn-primary w-full">
-            Screen again
+            Retake for this patient
           </button>
+          <button onClick={onNewPatient} className="btn-secondary w-full">Start new patient</button>
 
           <p className="text-ink-400 text-[12px] leading-relaxed text-center px-2">
             Common fixes: enable the torch, dim the room, keep both eyes open, face the
@@ -202,10 +204,11 @@ function InconclusiveScreen({
 
 function ErrorScreen({
   message,
-  onRetry,
+  onRetry, onNewPatient,
 }: {
   message: string;
   onRetry: () => void;
+  onNewPatient: () => void;
 }) {
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -225,8 +228,9 @@ function ErrorScreen({
         </div>
 
         <button onClick={onRetry} className="btn-primary w-full max-w-sm">
-          Try again
+          Retake for this patient
         </button>
+        <button onClick={onNewPatient} className="btn-secondary">Start new patient</button>
       </div>
     </div>
   );
@@ -257,13 +261,18 @@ export default function ResultPage() {
     }
   }, [isLoading, analysisResult, errorMessage, router]);
 
-  function handleRetry() {
+  function newPatient() {
     reset();
     router.push("/patient");
   }
 
+  function handleRetry() {
+    useAppStore.setState({ analysisResult: null, errorMessage: null, capturedImageDataUrl: null, capturedImageFile: null, isLoading: false });
+    router.replace(patientAge !== null && patientName ? "/capture" : "/patient");
+  }
+
   if (isLoading)       return <LoadingScreen />;
-  if (errorMessage)    return <ErrorScreen message={errorMessage} onRetry={handleRetry} />;
+  if (errorMessage)    return <ErrorScreen message={errorMessage} onRetry={handleRetry} onNewPatient={newPatient} />;
   if (!analysisResult) return <LoadingScreen />;
 
   // Saved photo run through /analyse-test: both methods on one printable page.
@@ -288,7 +297,7 @@ export default function ResultPage() {
     return (
       <InconclusiveScreen
         result={analysisResult as StreamInconclusiveResponse}
-        onRetry={handleRetry}
+        onRetry={handleRetry} onNewPatient={newPatient}
       />
     );
   }
@@ -299,7 +308,7 @@ export default function ResultPage() {
         message={"message" in analysisResult
           ? (analysisResult as { message: string }).message
           : "An unexpected error occurred. Please retry."}
-        onRetry={handleRetry}
+        onRetry={handleRetry} onNewPatient={newPatient}
       />
     );
   }
@@ -315,7 +324,8 @@ export default function ResultPage() {
     <TriageReport
       result={analysisResult as StreamSuccessResponse}
       patientMeta={patientMeta}
-      onRetry={handleRetry}
+      onRetry={isTestCapture ? () => router.push("/test") : handleRetry}
+      onNewPatient={newPatient}
     />
   );
 }

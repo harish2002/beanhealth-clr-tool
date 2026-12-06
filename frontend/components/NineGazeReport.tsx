@@ -30,6 +30,7 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
   const tier = TIER_STYLE[c.referral_tier];
   const cells = Object.fromEntries(result.cells.map((x) => [x.position, x]));
   const strips = Object.fromEntries(result.photos.map((p) => [p.observation.position, p.images.strip]));
+  const primary = result.photos.find(p => p.observation.position === "primary");
   const eyes = result.measurements.eyes;
   const findings = result.engine.findings.filter((f) => f.status === "REPORTED" ? f.abnormal : true);
   const actions = result.muscle_actions.filter((a) => a.state !== "NOT_READ");
@@ -54,8 +55,18 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
         <p className="text-[10.5px] uppercase tracking-[0.14em] font-bold">{tier.label} — {c.timeframe}</p>
         <p className="text-[15px] print:text-[13.5px] font-semibold text-ink-900 mt-0.5">{c.headline}</p>
         <p className="text-[11.5px] text-ink-700 mt-0.5">{c.referral_text}</p>
-        <p className="text-[10.5px] text-ink-600 mt-1 tabular">Measured: {c.positions_measured} of {c.positions_total} gaze positions · {c.muscles_read} of {c.muscles_total} muscle actions</p>
+        <p className="text-[15px] font-semibold mt-2">{c.positions_measured} of {c.positions_total} gaze positions measured</p>
+        <p>{result.cells.filter(x => x.status === "OK").map(x => POSITION_LABEL[x.position]).join(" · ")}</p>
+        {result.photos.filter(p => p.observation.flags.length && cells[p.observation.position]?.status === "OK").map(({observation: o}) =>
+          <p key={o.position}>{POSITION_LABEL[o.position]} · {o.flags.map(codeText).join(", ")}</p>)}
+        <p>{c.muscles_read} of {c.muscles_total} muscle actions measured</p>
       </section>
+      {primary && <details className="no-print my-3">
+        <summary className="cursor-pointer font-semibold">Review straight-ahead photo</summary>
+        <div className="flex gap-2">{EYES.map(eye => primary.images.zoom[eye] &&
+          <img key={eye} src={primary.images.zoom[eye]} alt={EYE_WORD[eye] + " eye with landmarks"} className="w-2/5 max-w-48" />)}</div>
+        {!Object.values(primary.images.zoom).some(Boolean) && <p>Eye close-ups unavailable.</p>}
+      </details>}
 
       <section className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 break-inside-avoid">
         <div><H>Deviation (primary gaze)</H>

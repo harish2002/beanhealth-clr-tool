@@ -32,15 +32,15 @@ export default function GazePage() {
   const [view, setView] = useState<"steps" | "report">("steps");
   const [examDate] = useState(() => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }));
 
-  const ready = upload.mode === "composite" ? !!upload.composite : !!upload.photos.primary;
+  const ready = upload.mode === "separate" && !!upload.photos.primary;
 
   async function analyse() {
     setBusy(true);
     setError(null);
     try {
-      const r = await analyseNineGaze(upload.photos, upload.mode === "composite" ? upload.composite : null);
+      const r = await analyseNineGaze(upload.photos, null);
       setResult(r);
-      setView("steps");
+      setView("report");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "NETWORK_ERROR";
@@ -61,12 +61,13 @@ export default function GazePage() {
             <p className="text-[11.5px] text-ink-400">Deviation in every gaze, eye movements, lids — every step shown · photos are not stored</p>
           </div>
           {result && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setView(view === "steps" ? "report" : "steps")} className="btn-secondary">
-                {view === "steps" ? "Referral report" : "Step-by-step analysis"}
+                {view === "steps" ? "Referral report" : "View analysis"}
               </button>
               {view === "report" && <button type="button" onClick={() => window.print()} className="btn-primary">Print / save PDF</button>}
-              <button type="button" onClick={() => { setResult(null); setUpload({ photos: {}, composite: null, mode: upload.mode }); }} className="btn-secondary">New exam</button>
+              <button type="button" className="btn-secondary" onClick={() => setResult(null)}>Retake for this patient</button>
+              <button type="button" onClick={() => { setName(""); setAge(""); setResult(null); setUpload({ photos: {}, composite: null, mode: upload.mode }); }} className="btn-secondary">Start new patient</button>
             </div>
           )}
         </div>
@@ -76,14 +77,14 @@ export default function GazePage() {
         <div className="max-w-6xl mx-auto print:max-w-none">
           {!result && (
             <div className="grid lg:grid-cols-[1fr_300px] gap-8">
-              <div>
+              <fieldset disabled={busy}>
                 <NineGazeUpload value={upload} onChange={setUpload} />
-              </div>
+              </fieldset>
               <aside className="space-y-4">
                 <div className="rounded-xl border border-ink-100 p-4 space-y-3">
                   <p className="text-[12px] font-semibold text-ink-900">Patient (printed on the report only)</p>
-                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name or label" className="field" />
-                  <input value={age} onChange={(e) => setAge(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} placeholder="Age (years)" inputMode="numeric" className="field" />
+                  <label className="block">Name or label<input disabled={busy} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name or label" className="field" /></label>
+                  <label className="block">Age (years)<input disabled={busy} value={age} onChange={(e) => setAge(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} placeholder="Age (years)" inputMode="numeric" className="field" /></label>
                 </div>
                 <div className="rounded-xl border border-ink-100 p-4 text-[12px] text-ink-600 space-y-1.5">
                   <p className="font-semibold text-ink-900">Taking the photos</p>
@@ -92,11 +93,11 @@ export default function GazePage() {
                   <p>Lift the upper lids gently for down-gaze if they cover the iris.</p>
                   <p>Remove glasses. Use the rear camera; photos must not be mirrored.</p>
                 </div>
-                {error && <p className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+                {error && <p role="alert" className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
                 <button type="button" disabled={!ready || busy} onClick={analyse} className="btn-primary w-full disabled:opacity-40">
                   {busy ? "Analysing…" : "Analyse"}
                 </button>
-                {!ready && <p className="text-[11.5px] text-ink-400">Add at least the straight-ahead photo{upload.mode === "composite" ? " composite" : ""}.</p>}
+                {!ready && <p className="text-[11.5px] text-ink-400">{upload.mode === "composite" ? "Confirm the grid to review the nine photos." : "Add at least the straight-ahead photo."}</p>}
                 {busy && <p className="text-[11.5px] text-ink-500">Tracing each iris and reflex at full resolution — about 2–4 s per photo.</p>}
               </aside>
             </div>

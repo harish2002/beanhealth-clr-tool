@@ -42,6 +42,7 @@ export interface PatientMeta {
 interface TriageReportProps {
   result:       StreamSuccessResponse;
   patientMeta?: PatientMeta;
+  onNewPatient: () => void;
   onRetry:      () => void;
 }
 
@@ -215,7 +216,7 @@ export function AlignmentSection(
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function TriageReport({ result, patientMeta, onRetry }: TriageReportProps) {
+export default function TriageReport({ result, patientMeta, onRetry, onNewPatient }: TriageReportProps) {
   const [showTechnical, setShowTechnical] = useState(false);
   const { patient, result: r, technical } = result;
 
@@ -852,7 +853,10 @@ export default function TriageReport({ result, patientMeta, onRetry }: TriageRep
         {/* Action buttons */}
         <div className="flex flex-col sm:flex-row gap-3 print:hidden pb-4">
           <button onClick={onRetry} className="btn-secondary flex-1">
-            New screening
+            Retake for this patient
+          </button>
+          <button onClick={onNewPatient} className="btn-secondary flex-1">
+            Start new patient
           </button>
           <button onClick={() => window.print()} className="btn-primary flex-1">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">

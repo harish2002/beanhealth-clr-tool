@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import GazeCrop from "./GazeCrop";
 import type { ExamGaze, NineGazePosition } from "@/lib/types";
 import { EXAMINER_GRID, POSITION_ARROW, POSITION_LABEL, TILTS } from "@/lib/nineGaze";
 
@@ -47,7 +48,7 @@ function Slot({ position, file, onFile, small = false }: {
               aria-label={`Choose photo: ${POSITION_LABEL[position]}`}>
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="" className="absolute inset-0 w-full h-full object-cover opacity-90" />
+          <img src={url} alt="" className="absolute inset-0 w-full h-full object-contain opacity-90" />
         ) : (
           <>
             <span className="text-[22px] leading-none text-ink-400" aria-hidden>{POSITION_ARROW[position]}</span>
@@ -111,15 +112,12 @@ export default function NineGazeUpload({ value, onChange }: {
       ) : (
         <div className="max-w-[640px]">
           <p className="text-[12px] text-ink-500 mb-2">
-            One montage of the nine gazes. It is split into nine tiles; the layout (examiner&apos;s or patient&apos;s view)
-            is checked against where the eyes actually moved.
+            Align the grid with the nine photos, exclude any footer, and check each gaze label.
           </p>
-          <button type="button" onClick={() => compositeInput.current?.click()}
-                  className="relative w-full aspect-[4/3] rounded-xl border border-dashed border-ink-300 bg-ink-50/60 overflow-hidden flex items-center justify-center">
-            {compositeUrl
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={compositeUrl} alt="Composite" className="absolute inset-0 w-full h-full object-contain bg-ink-900" />
-              : <span className="text-[12.5px] text-ink-500">Choose the composite image</span>}
+          {compositeUrl && <GazeCrop key={compositeUrl} url={compositeUrl} onConfirm={tiles =>
+            onChange({ ...value, mode: "separate", photos: { ...value.photos, ...tiles } })} />}
+          <button type="button" className="btn-secondary mt-2" onClick={() => compositeInput.current?.click()}>
+            {compositeUrl ? "Choose another montage" : "Choose composite image"}
           </button>
           <input ref={compositeInput} type="file" accept="image/jpeg,image/png" className="hidden"
                  onChange={(e) => { onChange({ ...value, composite: e.target.files?.[0] ?? null }); e.target.value = ""; }} />
