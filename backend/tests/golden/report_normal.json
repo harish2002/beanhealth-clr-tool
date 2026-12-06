@@ -627,8 +627,8 @@
   "calibration": "1.0.0",
   "measurement": "1.0.0",
   "engine": "0.1.0",
-  "kb": "0.9.0",
-  "kb_sha256": "c74c77a720bea991dec704bce3a5f3c175387556f11a30d6fde4ebda9b8752e6",
+  "kb": "0.9.1",
+  "kb_sha256": "7982638a7c5738c73ff3aed6a6b8ceba6237a0da17e1dcdc5f0f8eec346787c0",
   "report": "1.0.0"
  }
 }

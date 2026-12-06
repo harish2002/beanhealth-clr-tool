@@ -32,6 +32,15 @@ entries:
       - value: 15
         unit: PD/mm
         source: "Phase 3 build brief §4.4 (KB default 15 PD/mm)"
+      - value: 19.3
+        unit: PD/mm
+        source: >-
+          Literature (evidence review 2026-12-06, awaiting clinician decision): Pundlik S et al., Transl Vis
+          Sci Technol 2019;8:19, doi:10.1167/tvst.8.1.19 — 19.26 ± 1.78 PD/mm with a smartphone flash and a
+          limbus-centre reference (the reference this tool uses), 25 adults. Pupil-centre calibrations read
+          21–22.6 PD/mm (DeRespinis 1989, doi:10.1016/s0161-6420(89)32775-8; Schaeffel 2002,
+          doi:10.1097/00006324-200205000-00013); a MediaPipe pupil-centre app fitted 14–16 PD/mm in Thai
+          patients (Srisaenpang 2026, doi:10.2147/OPTH.S578342). No Indian data.
 
   - id: hirschberg_ratio_plausible_pd_per_mm
     value: null
@@ -136,8 +145,10 @@ entries:
     value: 0.1
     unit: mm
     source: >-
-      BeanHealth engineering estimate — no normative value found. Becker R, Gräf M, Klin Monbl Augenheilkd
-      2006;223:294-6, doi:10.1055/s-2005-859013: angle kappa that differs between the eyes can mimic or mask a
+      Literature (draft): Schaeffel F, Optom Vis Sci 2002;79:327-35, doi:10.1097/00006324-200205000-00013 —
+      kappa correlates between the eyes (r = 0.90, 24 adults); the derived SD of the difference is ≈ 1.2°
+      (≈ 0.09 mm), though 3 of 24 differed by up to ≈ 0.23 mm. Becker R, Gräf M, Klin Monbl Augenheilkd
+      2006;223:294-6, doi:10.1055/s-2005-859013: kappa that differs between the eyes can mimic or mask a
       small manifest strabismus on photographs.
     review_status: draft
     notes: >-
@@ -146,12 +157,14 @@ entries:
       term (0.1 mm ≈ 1.2 PD at the default ratio).
 
   - id: kappa_population_nasal_mm
-    value: 0.4
+    value: 0.3
     unit: mm
     source: >-
-      BeanHealth engineering estimate — normal angle kappa is positive, i.e. the reflex sits slightly nasal
-      (Basmak H et al., J Refract Surg 2007;23:456-60, doi:10.3928/1081-597X-20070501-06); the mm value is
-      not from a measured population and needs a clinician.
+      Literature (draft, mm converted from degrees by each study's own ratio): Pundlik S et al., Transl Vis
+      Sci Technol 2019;8:19, doi:10.1167/tvst.8.1.19 — 3.13 ± 1.98° nasal of the limbus centre with a
+      smartphone flash (≈ 0.29 ± 0.18 mm), 25 adults; Schaeffel F, Optom Vis Sci 2002;79:327-35,
+      doi:10.1097/00006324-200205000-00013 — 3.9 ± 2.7° nasal (≈ 0.30 ± 0.21 mm), 24 adults. No
+      children's or Indian norms in mm.
     review_status: draft
     notes: >-
       Used only to decide which eye is fixing in the primary photo: the eye
@@ -197,9 +210,10 @@ entries:
     value: 1.0
     unit: mm
     source: >-
-      BeanHealth engineering estimate — normal angle kappa puts the reflex a fraction of a millimetre nasal of
-      the limbus centre (Basmak H et al., J Refract Surg 2007;23:456-60, doi:10.3928/1081-597X-20070501-06);
-      the 1 mm bound is not from a measured population and needs a clinician.
+      BeanHealth engineering bound from literature (draft): normal kappa is ≈ 0.3 ± 0.2 mm nasal, 95th
+      percentile ≈ 0.6–0.65 mm (Pundlik S et al. 2019, doi:10.1167/tvst.8.1.19; Schaeffel F 2002,
+      doi:10.1097/00006324-200205000-00013; mm converted from degrees). 1.0 mm is about mean + 3 SD:
+      conservative for refusing a reading, too loose to call a reflex normal. No published maximum.
     review_status: draft
     notes: >-
       The fixing eye's reflex IS at kappa, so in the primary photo one eye's
