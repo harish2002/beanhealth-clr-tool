@@ -15,6 +15,10 @@ import { TopBar } from "@/components/ui/Chrome";
 import NineGazeUpload, { type NineGazeUploadValue } from "@/components/NineGazeUpload";
 import NineGazeSteps from "@/components/NineGazeSteps";
 import NineGazeReport from "@/components/NineGazeReport";
+import NineGazeCamera, { type CameraPhotos } from "@/components/NineGazeCamera";
+import { captureOrder, NINE_ORDER, PROTOCOL_LABEL, type ProtocolId } from "@/lib/gazeCapture";
+import { POSITION_ARROW, POSITION_LABEL } from "@/lib/nineGaze";
+import type { NineGazePosition } from "@/lib/types";
 import { analyseNineGaze } from "@/lib/api";
 import type { NineGazeResult } from "@/lib/types";
 
@@ -32,6 +36,26 @@ export default function GazePage() {
   const [result, setResult] = useState<NineGazeResult | null>(null);
   const [view, setView] = useState<"steps" | "report">("steps");
   const [examDate] = useState(() => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }));
+
+  const [camera, setCamera] = useState(false);
+  const [protocol, setProtocol] = useState<ProtocolId>("nine");
+  const [custom, setCustom] = useState<NineGazePosition[]>(["right", "left", "up", "down"]);
+  const [tilts, setTilts] = useState(false);
+  const [takes, setTakes] = useState(2);
+  const [auto, setAuto] = useState(true);
+  const [voice, setVoice] = useState(true);
+  const [shots, setShots] = useState<CameraPhotos>({});
+  const order = captureOrder(protocol, tilts, custom);
+
+  function acceptCameraPhotos(p: CameraPhotos) {
+    setShots(p);
+    const photos = { ...upload.photos };
+    for (const [pos, list] of Object.entries(p) as [NineGazePosition, CameraPhotos[NineGazePosition]][]) {
+      if (list?.length) photos[pos] = list.map((x) => x.file);
+    }
+    setUpload({ photos, composite: null, mode: "separate" });
+    setCamera(false);
+  }
 
   const ready = upload.mode === "separate" && !!upload.photos.primary?.length;
 
@@ -68,7 +92,7 @@ export default function GazePage() {
               </button>
               {view === "report" && <button type="button" onClick={() => window.print()} className="btn-primary">Print / save PDF</button>}
               <button type="button" className="btn-secondary" onClick={() => setResult(null)}>Retake for this patient</button>
-              <button type="button" onClick={() => { setName(""); setAge(""); setResult(null); setUpload({ photos: {}, composite: null, mode: upload.mode }); }} className="btn-secondary">Start new patient</button>
+              <button type="button" onClick={() => { setName(""); setAge(""); setResult(null); setShots({}); setUpload({ photos: {}, composite: null, mode: upload.mode }); }} className="btn-secondary">Start new patient</button>
             </div>
           )}
         </div>
@@ -78,9 +102,59 @@ export default function GazePage() {
         <div className="max-w-6xl mx-auto print:max-w-none">
           {!result && (
             <div className="grid lg:grid-cols-[1fr_300px] gap-8">
-              <fieldset disabled={busy}>
-                <NineGazeUpload value={upload} onChange={setUpload} />
-              </fieldset>
+              <div className="space-y-5">
+                <section className="rounded-2xl border border-clinical-100 bg-clinical-50/40 p-4 sm:p-5" aria-label="Take the photos with the camera">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[14px] font-semibold text-ink-900">Take the photos with this phone</p>
+                      <p className="text-[12px] text-ink-500 mt-0.5 max-w-[520px]">
+                        The camera tracks the face, boxes both eyes and checks the head, the gaze and the light reflex;
+                        each photo is taken by itself once all are green. Photos stay on this phone until you press Analyse.
+                      </p>
+                    </div>
+                    <button type="button" disabled={busy} onClick={() => setCamera(true)} className="btn-primary">
+                      {Object.keys(shots).length ? "Continue with the camera" : "Open camera"}
+                    </button>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Protocol">
+                    {(["nine", "five", "custom"] as ProtocolId[]).map((id) => (
+                      <button key={id} type="button" role="radio" aria-checked={protocol === id} onClick={() => setProtocol(id)}
+                              className={`rounded-full border px-3 py-1.5 text-[12.5px] ${protocol === id ? "border-clinical-600 bg-white text-clinical-700 font-semibold" : "border-ink-200 text-ink-600"}`}>
+                        {PROTOCOL_LABEL[id]}
+                      </button>
+                    ))}
+                  </div>
+                  {protocol === "custom" && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {NINE_ORDER.filter((p) => p !== "primary").map((p) => {
+                        const on = custom.includes(p);
+                        return (
+                          <button key={p} type="button" aria-pressed={on}
+                                  onClick={() => setCustom(on ? custom.filter((x) => x !== p) : [...custom, p])}
+                                  className={`rounded-md border px-2 py-1 text-[11.5px] ${on ? "border-clinical-600 bg-white text-clinical-700" : "border-ink-200 text-ink-500"}`}>
+                            {POSITION_ARROW[p]} {POSITION_LABEL[p]}
+                          </button>
+                        );
+                      })}
+                      <span className="text-[11.5px] text-ink-400 self-center">Straight ahead is always taken.</span>
+                    </div>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-ink-700">
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={tilts} onChange={(e) => setTilts(e.target.checked)} /> Head tilts (3-step test)</label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Take by itself when ready</label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Spoken instructions</label>
+                    <label className="flex items-center gap-1.5">Photos per gaze
+                      <select value={takes} onChange={(e) => setTakes(Number(e.target.value))} className="field !w-auto !py-1 !px-2">
+                        {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <p className="mt-2 text-[11.5px] text-ink-400">{order.length} positions: {order.map((p) => POSITION_ARROW[p]).join(" ")}</p>
+                </section>
+                <fieldset disabled={busy}>
+                  <NineGazeUpload value={upload} onChange={setUpload} />
+                </fieldset>
+              </div>
               <aside className="space-y-4">
                 <div className="rounded-xl border border-ink-100 p-4 space-y-3">
                   <p className="text-[12px] font-semibold text-ink-900">Patient (printed on the report only)</p>
@@ -104,6 +178,11 @@ export default function GazePage() {
                 {busy && <p className="text-[11.5px] text-ink-500">Tracing each iris and reflex at full resolution — about 2–4 s per photo.</p>}
               </aside>
             </div>
+          )}
+
+          {camera && (
+            <NineGazeCamera order={order} takes={takes} auto={auto} voice={voice} initial={shots}
+                            onDone={acceptCameraPhotos} onClose={() => setCamera(false)} />
           )}
 
           {result && view === "steps" && <NineGazeSteps result={result} />}
