@@ -325,13 +325,14 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
       </Step>
 
       <Step n={6} title="Lids and pupils"
-            sub="From the straight-ahead photo, by each eye's iris scale: palpebral fissure height, the upper lid's distance from the top of the iris (+ = white of the eye showing above it), and the pupil when it separates from the iris. The fissure ratio compares the eye looking toward the nose with straight ahead.">
+            sub="From the straight-ahead photo, by each eye's iris scale: palpebral fissure width (corner to corner) and height, the upper lid's distance from the top of the iris (+ = white of the eye showing above it), and the pupil when it separates from the iris. The fissure ratio compares the eye looking toward the nose with straight ahead.">
         <table className="text-[12.5px] tabular">
           <thead className="text-ink-400 text-[10.5px] uppercase tracking-wide">
             <tr className="border-b border-ink-100"><th className="text-left py-1.5 pr-6 font-medium">Measure</th><th className="text-right px-4 font-medium">Right</th><th className="text-right px-4 font-medium">Left</th></tr>
           </thead>
           <tbody>
             {([
+              ["Fissure width (mm)", "fissure_width_mm"],
               ["Fissure height (mm)", "fissure_height_mm"],
               ["Upper lid to iris top (mm)", "scleral_show_mm"],
               ["Pupil diameter (mm)", "pupil_diameter_mm"],

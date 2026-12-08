@@ -155,7 +155,7 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
               <table className="w-full tabular text-[10.5px]">
                 <thead className="text-ink-400"><tr className="border-b border-ink-200"><th className="text-left py-0.5">Lids and pupils</th><th className="text-right">Right</th><th className="text-right">Left</th></tr></thead>
                 <tbody>
-                  {([["Fissure height mm", "fissure_height_mm", 1], ["Lid to iris top mm", "scleral_show_mm", 1],
+                  {([["Fissure width mm", "fissure_width_mm", 1], ["Fissure height mm", "fissure_height_mm", 1], ["Lid to iris top mm", "scleral_show_mm", 1],
                      ["Pupil mm", "pupil_diameter_mm", 1], ["Fissure, adduction ÷ primary", "fissure_ratio_adduction", 2]] as const).map(([l, key, d]) => (
                     <tr key={key} className="border-b border-ink-50"><td className="py-0.5">{l}</td>
                       {EYES.map((e) => { const m = eyes[e]?.[key]; return <td key={e} className="text-right">{m ? `${m.value.toFixed(d)} ± ${m.error.toFixed(d)}` : "–"}</td>; })}

@@ -120,6 +120,7 @@ class EyeMeasures(Strict):
     # Excursion in each direction as a fraction of what the head pose implies.
     ductions: Dict[DuctionDirection, Measured] = Field(default_factory=dict)
     fissure_height_mm: Optional[Measured] = None          # primary gaze
+    fissure_width_mm: Optional[Measured] = None           # canthus to canthus, primary gaze (photo exam)
     fissure_ratio_adduction: Optional[Measured] = None    # adducting gaze ÷ primary
     pupil_diameter_mm: Optional[Measured] = None
     scleral_show_mm: Optional[Measured] = None            # upper lid to limbus

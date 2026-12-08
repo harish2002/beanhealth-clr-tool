@@ -111,7 +111,7 @@ from exam.photos.models import (
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.2.0"   # 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
+PHOTO_MEASUREMENT_VERSION = "1.3.0"   # 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -146,6 +146,7 @@ class PhotoKB:
         self.head_still_deg = v("photo_head_still_tolerance_deg")
         self.min_excursion_mm = v("photo_min_excursion_mm")
         self.lid_mm = v("photo_lid_error_mm")
+        self.iris_mm = v("iris_diameter_mm")
         self.k = v("decision_margin_k")
         self.limit = kb.threshold("duction_limit_fraction").value
         self.kb = kb
@@ -670,6 +671,28 @@ def _mm(value: Optional[float], err: float) -> Optional[Measured]:
     return None if value is None else Measured(value=value, error=err, confidence="MODERATE")
 
 
+def fissure_width(eye: PhotoEye, kb: PhotoKB) -> Optional[Measured]:
+    """
+    Horizontal palpebral fissure (canthus to canthus, mm) in the straight-ahead
+    photo. The scale is the traced iris (after rescale_to_primary it is the
+    set's scale), else the face-mesh iris at LOW confidence. Error: the lid
+    measure's (KB photo_lid_error_mm) with both canthi's landmark error
+    (KB photo_landmark_error_px) in mm.
+    """
+    (x0, y0), (x1, y1) = eye.canthi_px
+    px = math.hypot(x1 - x0, y1 - y0)
+    if px <= 0:
+        return None
+    if eye.mm_per_px is not None:
+        mm, conf = float(eye.mm_per_px), "MODERATE"
+    elif eye.landmark_radius_px and eye.landmark_radius_px > 0:
+        mm, conf = kb.iris_mm / (2.0 * eye.landmark_radius_px), "LOW"
+    else:
+        return None
+    err = math.hypot(kb.lid_mm, math.sqrt(2.0) * kb.landmark_px * mm)
+    return Measured(value=px * mm, error=err, confidence=conf)       # type: ignore[arg-type]
+
+
 def eye_measures(photos: Dict[str, PhotoObservation], kb: PhotoKB,
                  ducts: Dict[str, Dict[DuctionDirection, Measured]]) -> Dict[str, EyeMeasures]:
     primary = photos.get("primary")
@@ -682,6 +705,7 @@ def eye_measures(photos: Dict[str, PhotoObservation], kb: PhotoKB,
             fields["fissure_height_mm"] = _mm(pe.fissure_height_mm, lid_err)
             fields["scleral_show_mm"] = _mm(pe.scleral_show_mm, lid_err)
             fields["pupil_diameter_mm"] = _mm(pe.pupil_diameter_mm, lid_err)
+            fields["fissure_width_mm"] = fissure_width(pe, kb)
             add = photos.get(ADDUCTING_GAZE[e])
             if _ok(add) and pe.fissure_height_mm and add.eyes[e].fissure_height_mm is not None:  # type: ignore[union-attr]
                 f0, f1 = pe.fissure_height_mm, float(add.eyes[e].fissure_height_mm)              # type: ignore[union-attr]

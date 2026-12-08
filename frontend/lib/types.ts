@@ -429,6 +429,7 @@ export interface ExamGazeCell {
 export interface ExamEyeMeasures {
   ductions:                Partial<Record<ExamDuction, ExamMeasured>>;
   fissure_height_mm:       ExamMeasured | null;
+  fissure_width_mm?:       ExamMeasured | null;   // photo exam: canthus to canthus
   fissure_ratio_adduction: ExamMeasured | null;
   pupil_diameter_mm:       ExamMeasured | null;
   scleral_show_mm:         ExamMeasured | null;

@@ -667,3 +667,21 @@ class TestEyeStripPadding:
         pts, padded = X._mesh(strip)
         assert padded and pts[0].tolist() == pytest.approx([30.0, 20.0, 6.0])
         assert seen[-1][0] > 40 * scale                    # the strip was upscaled and padded
+
+
+class TestFissureWidth:
+
+    def test_width_is_canthus_to_canthus_at_the_iris_scale(self, kb, pkb):
+        m = run(kb, pkb, photos(pkb, ortho))[0]
+        w = m.eyes["R"].fissure_width_mm
+        assert w is not None
+        assert w.value == pytest.approx(120.0 * 11.5 / 80.0)            # 120 px between the canthi
+        assert w.error > pkb.lid_mm                                     # lid error plus both canthi's pixel error
+        assert w.confidence == "MODERATE"
+
+    def test_face_mesh_scale_is_low_confidence(self, pkb):
+        from exam.photos.measure import fissure_width
+        eye = _eye(0, 0, "R", pkb.deg_per_mm, pkb.rotation_radius_mm).model_copy(update={"mm_per_px": None})
+        w = fissure_width(eye, pkb)
+        assert w is not None and w.confidence == "LOW"
+        assert w.value == pytest.approx(120.0 * pkb.iris_mm / 80.0)
