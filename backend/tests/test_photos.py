@@ -621,6 +621,24 @@ class TestAmbiguousReflexes:
         assert fix.refusal == "ambiguous_reflex" and fix.kappa_mm is None
         assert all(c.status == "INSUFFICIENT_DATA" for c in cells)
 
+    def test_a_reading_just_past_the_gate_is_not_ruled_out(self, kb, pkb):
+        """
+        Straight irises; one arrangement reads eso and misses them by 3.8 mm
+        (inside the gate), the other reads exo and misses by 4.4 mm (just
+        outside). The irises cannot tell them apart: not read, rather than
+        eso by default (a low-resolution CVI exotropia read +32 PD this way).
+        """
+        def h_mm(miss):                      # the left reflex shift whose deviation misses straight irises by `miss`
+            return math.degrees(math.asin(miss / pkb.rotation_radius_mm)) / pkb.deg_per_mm
+        obs = ambiguous_primary(photos(pkb, ortho), wrong=(KAPPA, KAPPA + h_mm(4.4)))
+        obs = {**obs, "primary": obs["primary"].model_copy(update={"eyes": {
+            e: o.model_copy(update={"reflex_hypotheses": [
+                o.reflex_hypotheses[0].model_copy(update={"nasal_mm": KAPPA - (h_mm(3.8) if e == "L" else 0.0)}),
+                o.reflex_hypotheses[1]]}) for e, o in obs["primary"].eyes.items()}})}
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        assert fix.refusal == "ambiguous_reflex"
+        assert all(c.status == "INSUFFICIENT_DATA" for c in cells)
+
     def test_choice_spread_is_an_error_term(self, kb, pkb):
         """Two arrangements that agree in direction: the closer one is read, the other's distance is in the error."""
         obs = ambiguous_primary(photos(pkb, left_exo_20), wrong=(KAPPA, KAPPA + 1.2))

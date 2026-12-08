@@ -111,7 +111,7 @@ from exam.photos.models import (
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.1.0"   # 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
+PHOTO_MEASUREMENT_VERSION = "1.2.0"   # 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -177,6 +177,11 @@ def _orbit_error_mm(eR: PhotoEye, eL: PhotoEye, kb_landmark_px: float) -> float:
     was set on a sharp photo; this part grows as the iris gets fewer pixels.
     """
     return kb_landmark_px * math.hypot(float(eR.mm_per_px), float(eL.mm_per_px))  # type: ignore[arg-type]
+
+
+def _orbit_gate_mm(eR: PhotoEye, eL: PhotoEye, kb: PhotoKB) -> float:
+    """How far the reflexes' deviation may miss the irises' position before it is not read."""
+    return kb.orbit_tolerance_mm + kb.k * _orbit_error_mm(eR, eL, kb.landmark_px)
 
 
 def head_change_deg(o: PhotoObservation, primary: PhotoObservation) -> Optional[float]:
@@ -252,7 +257,8 @@ def _confidence(o: PhotoObservation, primary: PhotoObservation, kb: PhotoKB) -> 
 
 
 def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix: FixingEye,
-         kb: PhotoKB, position: str, choice_pd: Tuple[float, float] = (0.0, 0.0)) -> CellDerivation:
+         kb: PhotoKB, position: str, choice_pd: Tuple[float, float] = (0.0, 0.0),
+         orbit_gate: bool = True) -> CellDerivation:
     """
     One gaze cell. choice_pd: how far (H, V PD) the reading moves across the
     reflex readings the iris position allowed (resolve_reflexes) — an error
@@ -294,7 +300,7 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     # Nasal is toward the patient's left for the right eye, toward their right for the left eye.
     orbit = float(eL.in_orbit_right_mm) - float(eR.in_orbit_right_mm)
     expected = kb.rotation_radius_mm * math.sin(math.radians(h_deg))
-    if abs(orbit - expected) > kb.orbit_tolerance_mm + kb.k * _orbit_error_mm(eR, eL, kb.landmark_px):
+    if orbit_gate and abs(orbit - expected) > _orbit_gate_mm(eR, eL, kb):
         return CellDerivation(position=position, status="INSUFFICIENT_DATA",
                               reason="reflex_disagrees_with_iris_position", n_right_mm=nR, n_left_mm=nL,
                               kappa_mm=kappa, horizontal_mm=h_mm, orbit_nasal_mm=orbit, orbit_expected_mm=expected)
@@ -407,6 +413,19 @@ def _orbit_miss(c: CellDerivation) -> float:
     return abs(float(c.orbit_nasal_mm) - float(c.orbit_expected_mm))      # type: ignore[arg-type]
 
 
+def _plausible(cands: List[Tuple[float, ...]], gate_mm: float) -> List[Tuple[float, ...]]:
+    """
+    The readings the iris position cannot tell apart from the best one. The
+    best must pass the orbit gate itself; another is ruled out only when it
+    misses the irises by more than the gate's own width beyond the best —
+    passing or just failing the gate is not by itself evidence between them.
+    """
+    cands = sorted(cands, key=lambda k: k[0])
+    if not cands or cands[0][0] > gate_mm:
+        return []
+    return [k for k in cands if k[0] <= cands[0][0] + gate_mm]
+
+
 def resolve_primary(primary: Optional[PhotoObservation], kb: PhotoKB
                     ) -> Tuple[Optional[PhotoObservation], FixingEye, Tuple[float, float]]:
     """
@@ -421,20 +440,20 @@ def resolve_primary(primary: Optional[PhotoObservation], kb: PhotoKB
     """
     if primary is None or not _hypothetical(primary):
         return primary, fixing_eye(primary, kb), (0.0, 0.0)
-    kept = []
+    cands = []
     for c in _combos(primary):
         fx = fixing_eye(c, kb)
         if fx.kappa_mm is None:
             continue
-        derived = cell(c, c, fx, kb, "primary")
+        derived = cell(c, c, fx, kb, "primary", orbit_gate=False)
         if derived.status == "OK":
-            kept.append((_orbit_miss(derived), c, fx, derived))
+            cands.append((_orbit_miss(derived), c, fx, derived))
+    kept = _plausible(cands, _orbit_gate_mm(primary.eyes["R"], primary.eyes["L"], kb))   # type: ignore[arg-type]
     if not kept:
         return primary, FixingEye(refusal="ambiguous_reflex", detail=(
             "More than one bright spot on the cornea (two lights, or a light and a reflection), and no reading of "
             "them agrees with where the irises sit. Retake the straight-ahead photo with one light at the camera.")), \
             (0.0, 0.0)
-    kept.sort(key=lambda k: k[0])
     derived = [k[3] for k in kept]
     if not (_agree(derived, "horizontal_pd") and _agree(derived, "vertical_pd")):
         return primary, FixingEye(refusal="ambiguous_reflex", detail=(
@@ -456,10 +475,11 @@ def resolved_cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservat
     """cell(), choosing among an ambiguous photo's reflex readings the way resolve_primary does."""
     if o is None or not _hypothetical(o) or fix.kappa_mm is None:
         return cell(o, primary, fix, kb, position)
-    kept = [(c, d) for c, d in ((c, cell(c, primary, fix, kb, position)) for c in _combos(o)) if d.status == "OK"]
+    cands = [(_orbit_miss(d), c, d) for c, d in ((c, cell(c, primary, fix, kb, position, orbit_gate=False))
+                                                 for c in _combos(o)) if d.status == "OK"]
+    kept = [(c, d) for _, c, d in _plausible(cands, _orbit_gate_mm(o.eyes["R"], o.eyes["L"], kb))]
     if not kept:
         return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="ambiguous_reflex")
-    kept.sort(key=lambda k: _orbit_miss(k[1]))
     derived = [d for _, d in kept]
     if not (_agree(derived, "horizontal_pd") and _agree(derived, "vertical_pd")):
         return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="ambiguous_reflex")
