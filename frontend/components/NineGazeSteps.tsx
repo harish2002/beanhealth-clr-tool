@@ -17,7 +17,7 @@ import { useState } from "react";
 import type { ExamEye, ExamGaze, NineCell, NineGazeResult, NinePhotoObservation } from "@/lib/types";
 import {
   EXAMINER_GRID, EYE_WORD, POSITION_ARROW, POSITION_LABEL, REVIEW_LABEL, TIER_STYLE,
-  beyond, codeText, fmt, muscleName, pdText, reasonText, signed, unapproved,
+  beyond, codeText, fmt, gazeParts, muscleName, pdText, pdToDeg, reasonText, signed, unapproved,
 } from "@/lib/nineGaze";
 
 const EYES: ExamEye[] = ["R", "L"];
@@ -93,6 +93,19 @@ function OrbitCheck({ cell }: { cell: NineCell }) {
   );
 }
 
+/** Each axis in words, degrees first with prism dioptres beside; within-error axes greyed. */
+function ReadoutLines({ h, v, k }: { h: NineCell["horizontal_pd"]; v: NineCell["vertical_pd"]; k: number }) {
+  const parts = gazeParts(h, v, k);
+  if (!parts.length) return null;
+  return (
+    <span className="block mt-1 space-y-0.5">
+      {parts.map((p, i) => (
+        <span key={i} className={`block text-[12px] ${p.within ? "text-ink-400" : "text-ink-900 font-medium"}`}>{p.text}</span>
+      ))}
+    </span>
+  );
+}
+
 function GridCell({ cell, k }: { cell?: NineCell; k: number }) {
   if (!cell || cell.status !== "OK") {
     return <div className="h-full rounded-lg border border-ink-100 bg-ink-50/70 p-2 text-[11px] text-ink-400">{codeText(cell?.reason) || "no photo"}</div>;
@@ -102,8 +115,8 @@ function GridCell({ cell, k }: { cell?: NineCell; k: number }) {
   return (
     <div className={`h-full rounded-lg border p-2 ${hot ? "border-orange-200 bg-orange-50/60" : "border-ink-100 bg-white"}`}>
       <p className="text-[10px] uppercase tracking-wide text-ink-400">{POSITION_ARROW[cell.position]} {cell.position.replace("_", " ")}</p>
-      <p className="text-[12.5px] font-semibold text-ink-900 tabular mt-0.5">H {h ? `${h.value >= 0 ? "+" : "−"}${Math.abs(h.value).toFixed(1)}` : "–"} <span className="font-normal text-ink-400">± {fmt(h?.error)}</span></p>
-      <p className="text-[12.5px] font-semibold text-ink-900 tabular">V {v ? `${v.value >= 0 ? "+" : "−"}${Math.abs(v.value).toFixed(1)}` : "–"} <span className="font-normal text-ink-400">± {fmt(v?.error)}</span></p>
+      <p className="text-[12.5px] font-semibold text-ink-900 tabular mt-0.5">H {h ? `${h.value >= 0 ? "+" : "−"}${Math.abs(h.value).toFixed(1)}` : "–"} <span className="font-normal text-ink-400">± {fmt(h?.error)} Δ{h ? ` · ${pdToDeg(Math.abs(h.value)).toFixed(1)}°` : ""}</span></p>
+      <p className="text-[12.5px] font-semibold text-ink-900 tabular">V {v ? `${v.value >= 0 ? "+" : "−"}${Math.abs(v.value).toFixed(1)}` : "–"} <span className="font-normal text-ink-400">± {fmt(v?.error)} Δ{v ? ` · ${pdToDeg(Math.abs(v.value)).toFixed(1)}°` : ""}</span></p>
       {cell.confidence === "LOW" && <p className="text-[10px] text-amber-700 mt-0.5">LOW confidence</p>}
     </div>
   );
@@ -229,6 +242,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
                 <p>κ (both eyes) = {signed(sel.kappa_mm)} mm · n<sub>R</sub> = {signed(sel.n_right_mm)} · n<sub>L</sub> = {signed(sel.n_left_mm)} mm</p>
                 <p>H: 2κ − n<sub>R</sub> − n<sub>L</sub> = {signed(sel.horizontal_mm)} mm → <b>{pdText(sel.horizontal_pd, "h", k)}</b></p>
                 <p>V: d<sub>R</sub> − d<sub>L</sub> = {signed(sel.d_right_mm)} − ({signed(sel.d_left_mm)}) = {signed(sel.vertical_mm)} mm → <b>{pdText(sel.vertical_pd, "v", k)}</b></p>
+                <ReadoutLines h={sel.horizontal_pd} v={sel.vertical_pd} k={k} />
                 <div className="pt-2">
                   <p className="text-[11px] uppercase tracking-wide text-ink-400 mb-1">Horizontal error budget (PD, one sigma)</p>
                   {Object.entries(sel.error_terms_pd).map(([name, v]) => (
@@ -374,7 +388,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             sub="The findings above in plain words. Decision support — not a diagnosis.">
         <dl className="grid sm:grid-cols-2 gap-x-8 gap-y-2.5 text-[13px]">
           <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Deviation</dt><dd className="font-semibold text-ink-900">{c.deviation_type}{c.deviating_eye ? ` (${EYE_WORD[c.deviating_eye].toLowerCase()} eye deviating)` : ""}</dd></div>
-          <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Primary gaze</dt><dd className="tabular">H {pdText(c.primary_horizontal, "h")} · V {pdText(c.primary_vertical, "v")}</dd></div>
+          <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Primary gaze</dt><dd className="tabular">H {pdText(c.primary_horizontal, "h")} · V {pdText(c.primary_vertical, "v")}<ReadoutLines h={c.primary_horizontal} v={c.primary_vertical} k={k} /></dd></div>
           <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Size</dt><dd>{c.size_tier ?? "not measured"}</dd></div>
           <div><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Comitance</dt><dd>{c.comitance}</dd></div>
           <div className="sm:col-span-2"><dt className="text-ink-400 text-[11px] uppercase tracking-wide">Patterns</dt><dd>{c.patterns.length ? c.patterns.join(" · ") : c.patterns_note}</dd></div>

@@ -69,6 +69,54 @@ export function beyond(m: NineMeasured | null | undefined, k = 2): boolean {
   return !!m && Math.abs(m.value) > k * m.error;
 }
 
+/**
+ * Prism dioptres → degrees. A prism dioptre deflects light 1 cm at 1 m, so
+ * the angle is atan(PD / 100): a unit definition, not a clinical value.
+ */
+export const pdToDeg = (pd: number) => (Math.atan(pd / 100) * 180) / Math.PI;
+
+/** One PD error carried through the conversion at value pd (degrees, ≥ 0). */
+const degError = (pd: number, errPd: number) =>
+  (errPd * 180) / Math.PI / (100 * (1 + (pd / 100) ** 2));
+
+/** "11.7° ± 1.2° (≈ 20.7 ± 2.1 Δ)" — the size only; the direction is said by the caller. */
+export function degPdText(m: NineMeasured | null | undefined): string {
+  if (!m) return "–";
+  const a = Math.abs(m.value);
+  return `${pdToDeg(a).toFixed(1)}° ± ${degError(a, m.error).toFixed(1)}° (≈ ${a.toFixed(1)} ± ${m.error.toFixed(1)} Δ)`;
+}
+
+export interface GazePart { text: string; within: boolean }
+
+/**
+ * One gaze's reading in words, each axis on its own:
+ *   "Exodeviation (eyes turned out) 11.7° ± 1.2° (≈ 20.7 ± 2.1 Δ)"
+ *   "Right eye higher 1.5° ± 0.6° (≈ 2.7 ± 1.0 Δ)"
+ * An axis within k × its error says so instead of naming a direction.
+ * A gaze photo cannot tell a tropia from a phoria, so it says "deviation".
+ */
+export function gazeParts(h: NineMeasured | null | undefined, v: NineMeasured | null | undefined, k = 2): GazePart[] {
+  const parts: GazePart[] = [];
+  if (h) {
+    parts.push(beyond(h, k)
+      ? { text: `${h.value > 0 ? "Esodeviation (eyes turned in)" : "Exodeviation (eyes turned out)"} ${degPdText(h)}`, within: false }
+      : { text: `Horizontal within measurement error: ${degPdText(h)}`, within: true });
+  }
+  if (v) {
+    parts.push(beyond(v, k)
+      ? { text: `${v.value > 0 ? "Right eye higher" : "Left eye higher"} ${degPdText(v)}`, within: false }
+      : { text: `Vertical within measurement error: ${degPdText(v)}`, within: true });
+  }
+  return parts;
+}
+
+/** The one-line summary of a gaze: its abnormal axes, or that none is beyond error. */
+export function gazeSentence(h: NineMeasured | null | undefined, v: NineMeasured | null | undefined, k = 2): string {
+  if (!h && !v) return "not measured";
+  const hot = gazeParts(h, v, k).filter((p) => !p.within);
+  return hot.length ? hot.map((p) => p.text).join(" · ") : "Both eyes: no deviation beyond measurement error";
+}
+
 export const REVIEW_LABEL: Record<string, string> = {
   draft:                  "Draft — needs clinician review",
   needs_clinician_review: "Needs clinician review",

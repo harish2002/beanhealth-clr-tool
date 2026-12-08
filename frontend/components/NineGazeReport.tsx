@@ -14,7 +14,7 @@
 import type { ExamEye, ExamGaze, NineGazeResult } from "@/lib/types";
 import {
   EXAMINER_GRID, EYE_WORD, POSITION_ARROW, POSITION_LABEL, REVIEW_LABEL, TIER_STYLE,
-  codeText, muscleName, pdText, reasonText, unapproved,
+  codeText, gazeParts, gazeSentence, muscleName, pdText, pdToDeg, reasonText, unapproved,
 } from "@/lib/nineGaze";
 
 const EYES: ExamEye[] = ["R", "L"];
@@ -72,6 +72,8 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
         <div><H>Deviation (primary gaze)</H>
           <p className="font-semibold">{c.deviation_type}{c.deviating_eye ? ` — ${EYE_WORD[c.deviating_eye].toLowerCase()} eye` : ""}</p>
           <p className="tabular text-ink-600">H {pdText(c.primary_horizontal, "h")} · V {pdText(c.primary_vertical, "v")} · size {c.size_tier ?? "not measured"}</p>
+          {gazeParts(c.primary_horizontal, c.primary_vertical).map((p, i) =>
+            <p key={i} className={`tabular ${p.within ? "text-ink-400" : "font-medium"}`}>{p.text}</p>)}
         </div>
         <div><H>Comitance and patterns</H>
           <p>{c.comitance}</p>
@@ -91,7 +93,7 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
       </section>
 
       <section className="mt-3 break-inside-avoid">
-        <H>The nine gazes (examiner&apos;s view — left column is the patient&apos;s right) · H + eso / − exo, V + right hyper, PD</H>
+        <H>The nine gazes (examiner&apos;s view — left column is the patient&apos;s right) · H + eso / − exo, V + right hyper, PD (Δ); degrees = atan(Δ ÷ 100)</H>
         <div className="grid grid-cols-3 gap-1.5">
           {EXAMINER_GRID.flat().map((pos: ExamGaze) => {
             const cell = cells[pos];
@@ -104,7 +106,8 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
                 <figcaption className="px-1.5 py-1 text-[10px] tabular leading-tight">
                   <span className="text-ink-500">{POSITION_ARROW[pos]} {POSITION_LABEL[pos]}</span><br />
                   {cell?.status === "OK"
-                    ? <b>H {cell.horizontal_pd!.value >= 0 ? "+" : "−"}{Math.abs(cell.horizontal_pd!.value).toFixed(1)}±{cell.horizontal_pd!.error.toFixed(1)} · V {cell.vertical_pd!.value >= 0 ? "+" : "−"}{Math.abs(cell.vertical_pd!.value).toFixed(1)}±{cell.vertical_pd!.error.toFixed(1)}</b>
+                    ? <><b>H {cell.horizontal_pd!.value >= 0 ? "+" : "−"}{Math.abs(cell.horizontal_pd!.value).toFixed(1)}±{cell.horizontal_pd!.error.toFixed(1)} · V {cell.vertical_pd!.value >= 0 ? "+" : "−"}{Math.abs(cell.vertical_pd!.value).toFixed(1)}±{cell.vertical_pd!.error.toFixed(1)}</b>
+                        <br /><span className="text-ink-600">{gazeSentence(cell.horizontal_pd, cell.vertical_pd)}</span></>
                     : <span className="text-ink-400">{codeText(cell?.reason)}</span>}
                 </figcaption>
               </figure>
@@ -132,16 +135,18 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
           <H>Measurements</H>
           <div className="grid grid-cols-2 gap-x-6">
             <table className="w-full tabular text-[10.5px]">
-              <thead className="text-ink-400"><tr className="border-b border-ink-200"><th className="text-left py-0.5">Gaze</th><th className="text-right">H (PD)</th><th className="text-right">V (PD)</th><th className="text-right">Conf.</th></tr></thead>
+              <thead className="text-ink-400"><tr className="border-b border-ink-200"><th className="text-left py-0.5">Gaze</th><th className="text-right">H (PD)</th><th className="text-right">H (°)</th><th className="text-right">V (PD)</th><th className="text-right">V (°)</th><th className="text-right">Conf.</th></tr></thead>
               <tbody>
                 {result.cells.map((x) => (
                   <tr key={x.position} className="border-b border-ink-50">
                     <td className="py-0.5">{POSITION_LABEL[x.position]}</td>
                     {x.status === "OK" ? <>
                       <td className="text-right">{x.horizontal_pd!.value.toFixed(1)} ± {x.horizontal_pd!.error.toFixed(1)}</td>
+                      <td className="text-right">{(Math.sign(x.horizontal_pd!.value) * pdToDeg(Math.abs(x.horizontal_pd!.value))).toFixed(1)}</td>
                       <td className="text-right">{x.vertical_pd!.value.toFixed(1)} ± {x.vertical_pd!.error.toFixed(1)}</td>
+                      <td className="text-right">{(Math.sign(x.vertical_pd!.value) * pdToDeg(Math.abs(x.vertical_pd!.value))).toFixed(1)}</td>
                       <td className="text-right">{x.confidence}</td>
-                    </> : <td colSpan={3} className="text-right text-ink-400">{codeText(x.reason)}</td>}
+                    </> : <td colSpan={5} className="text-right text-ink-400">{codeText(x.reason)}</td>}
                   </tr>
                 ))}
               </tbody>
