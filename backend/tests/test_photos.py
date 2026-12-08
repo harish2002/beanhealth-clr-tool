@@ -255,6 +255,36 @@ class TestReflexChecks:
         assert abs(c.orbit_nasal_mm) < 0.1 and c.orbit_expected_mm > pkb.orbit_tolerance_mm
         assert engine.referral.decision != "REFER"
 
+    @staticmethod
+    def _low_res(obs, mm_per_px):
+        """The same eyes on a photo with few pixels across the iris."""
+        return {pos: o.model_copy(update={"eyes": {e: v.model_copy(update={"mm_per_px": mm_per_px})
+                                                   for e, v in o.eyes.items()}}) for pos, o in obs.items()}
+
+    def test_kappa_gate_allows_for_pixel_error(self, kb, pkb):
+        """Both reflexes 1.3 mm from kappa (a lid-biased limbus): refused on a sharp photo, read on a coarse one."""
+        obs = photos(pkb, ortho)
+        p = obs["primary"]
+        off = pkb.kappa_max_mm + 0.3
+        eyes = {e: v.model_copy(update={"reflex_nasal_mm": pkb.kappa_pop_mm, "reflex_down_mm": -off})
+                for e, v in p.eyes.items()}
+        obs["primary"] = p.model_copy(update={"eyes": eyes})
+        assert run(kb, pkb, obs)[1].refusal == "light_not_at_camera"
+        coarse = self._low_res(obs, 0.7)            # 0.5 px is 0.35 mm here: 1.3 mm is within k × error
+        assert run(kb, pkb, coarse)[1].eye is not None
+
+    def test_orbit_gate_allows_for_pixel_error(self, kb, pkb):
+        """A miss just past the tolerance is refused on a sharp photo, read when a pixel is 0.75 mm."""
+        obs = photos(pkb, ortho)
+        p = obs["primary"]
+        eyes = dict(p.eyes)
+        eyes["R"] = eyes["R"].model_copy(update={"reflex_nasal_mm": KAPPA - 3.8})   # expected ≈ 4.6 mm, orbit 0
+        obs["primary"] = p.model_copy(update={"eyes": eyes})
+        c = next(c for c in run(kb, pkb, obs)[2] if c.position == "primary")
+        assert c.reason == "reflex_disagrees_with_iris_position"
+        c = next(c for c in run(kb, pkb, self._low_res(obs, 0.75))[2] if c.position == "primary")
+        assert c.status == "OK"
+
     def test_real_deviation_agrees_with_iris_position(self, kb, pkb):
         cells = run(kb, pkb, photos(pkb, left_exo_20))[2]
         for c in cells:

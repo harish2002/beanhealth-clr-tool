@@ -111,7 +111,7 @@ from exam.photos.models import (
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.0.0"
+PHOTO_MEASUREMENT_VERSION = "1.1.0"   # 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -169,6 +169,16 @@ def _loc_mm(e: PhotoEye, kb: PhotoKB) -> float:
     return math.sqrt(2.0) * kb.landmark_px * float(e.mm_per_px)        # type: ignore[arg-type]
 
 
+def _orbit_error_mm(eR: PhotoEye, eL: PhotoEye, kb_landmark_px: float) -> float:
+    """
+    The orbit cross-check's pixel error on this photo, mm: the two limbus
+    centres' localisation (KB photo_landmark_error_px at each eye's scale).
+    The KB tolerance covers canthal asymmetry and the ratio's uncertainty, but
+    was set on a sharp photo; this part grows as the iris gets fewer pixels.
+    """
+    return kb_landmark_px * math.hypot(float(eR.mm_per_px), float(eL.mm_per_px))  # type: ignore[arg-type]
+
+
 def head_change_deg(o: PhotoObservation, primary: PhotoObservation) -> Optional[float]:
     if o.head_pose is None or primary.head_pose is None:
         return None
@@ -192,19 +202,26 @@ def fixing_eye(primary: Optional[PhotoObservation], kb: PhotoKB) -> FixingEye:
     off = {e: math.hypot(n[e] - kb.kappa_pop_mm, d[e]) for e in EYES}  # type: ignore[operator]
     eye = min(EYES, key=lambda e: off[e])
     other = fellow(eye)
-    if off[eye] > kb.kappa_max_mm:
-        return FixingEye(refusal="light_not_at_camera", detail=_light_detail(primary, n, off, kb))  # type: ignore[arg-type]
+    # Refused only when the offset is clearly past the bound: by more than k ×
+    # its own localisation error, which on a low-resolution photo (≈0.7 mm a
+    # pixel) is as large as the bound itself.
+    allow = kb.k * _loc_mm(primary.eyes[eye], kb)                     # type: ignore[index]
+    if off[eye] > kb.kappa_max_mm + allow:
+        return FixingEye(refusal="light_not_at_camera", detail=_light_detail(primary, n, off, kb, allow))  # type: ignore[arg-type]
     return FixingEye(eye=eye, kappa_mm=n[eye],                          # type: ignore[arg-type]
                      detail=(f"{'Right' if eye == 'R' else 'Left'} eye taken as fixing: its reflex sits "
                              f"{n[eye]:+.2f} mm nasal, {off[eye]:.2f} mm from where the usual kappa "
-                             f"({kb.kappa_pop_mm:+.1f} mm nasal) puts it (at most {kb.kappa_max_mm:.1f} mm); the "
+                             f"({kb.kappa_pop_mm:+.1f} mm nasal) puts it (at most {kb.kappa_max_mm:.1f} mm, "
+                             f"+{allow:.1f} mm for this photo's pixel error); the "
                              f"{'left' if eye == 'R' else 'right'} eye's sits {n[other]:+.2f} mm nasal."))
 
 
-def _light_detail(primary: PhotoObservation, n: Dict[str, float], off: Dict[str, float], kb: PhotoKB) -> str:
+def _light_detail(primary: PhotoObservation, n: Dict[str, float], off: Dict[str, float], kb: PhotoKB,
+                  allow: float = 0.0) -> str:
     """Why no eye could be taken as fixing, in words."""
     base = (f"Neither eye's light reflex is where a fixing eye's would be: the right eye's sits {off['R']:.1f} mm "
-            f"and the left eye's {off['L']:.1f} mm from it (at most {kb.kappa_max_mm:.1f} mm). ")
+            f"and the left eye's {off['L']:.1f} mm from it (at most {kb.kappa_max_mm:.1f} mm, "
+            f"+{allow:.1f} mm for this photo's pixel error). ")
     # In the head's frame the right eye's nasal is +x and the left eye's −x, so a
     # shift to the same side of the face reads as nasal in one eye, temporal in the other.
     if n["R"] * n["L"] < 0 and min(abs(n["R"]), abs(n["L"])) > kb.kappa_max_mm:
@@ -277,7 +294,7 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     # Nasal is toward the patient's left for the right eye, toward their right for the left eye.
     orbit = float(eL.in_orbit_right_mm) - float(eR.in_orbit_right_mm)
     expected = kb.rotation_radius_mm * math.sin(math.radians(h_deg))
-    if abs(orbit - expected) > kb.orbit_tolerance_mm:
+    if abs(orbit - expected) > kb.orbit_tolerance_mm + kb.k * _orbit_error_mm(eR, eL, kb.landmark_px):
         return CellDerivation(position=position, status="INSUFFICIENT_DATA",
                               reason="reflex_disagrees_with_iris_position", n_right_mm=nR, n_left_mm=nL,
                               kappa_mm=kappa, horizontal_mm=h_mm, orbit_nasal_mm=orbit, orbit_expected_mm=expected)
