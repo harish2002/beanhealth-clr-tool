@@ -54,7 +54,7 @@ from utils.constants import IRIS_EDGE_MAX_RADIUS_MISMATCH
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTRACT_VERSION = "1.3.0"   # 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
+PHOTO_EXTRACT_VERSION = "1.4.0"   # 1.4.0: mismatched irises retraced round their shared size; 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
                                   # 1.2.0: reflexes from exam.photos.optics (top-hat, twin lights)
 
 # Border padding tried when the face touches the photo edge, in order:
@@ -145,12 +145,21 @@ def _pts(points: np.ndarray, idx) -> List[Tuple[float, float]]:
     return [(float(points[i, 0]), float(points[i, 1])) for i in idx]
 
 
+def _landmark_radius(points: np.ndarray, eye: str) -> float:
+    iris = points[list(IRIS[eye]), :2]
+    return float(np.mean(np.hypot(*(iris[1:] - iris[0]).T)))
+
+
 def _eye(gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
-         iris_mm: float) -> Tuple[PhotoEye, EyeTrace]:
-    """Iris, eye-in-orbit and lids of one eye; the reflex is added once both eyes are traced (_with_reflex)."""
+         iris_mm: float, trace_r: Optional[float] = None) -> Tuple[PhotoEye, EyeTrace]:
+    """
+    Iris, eye-in-orbit and lids of one eye; the reflex is added once both eyes
+    are traced (_with_reflex). trace_r: the radius the edge trace searches
+    round, when not the face mesh's own for this eye.
+    """
     iris = points[list(IRIS[eye]), :2]
     hint = (float(iris[0, 0]), float(iris[0, 1]))
-    hint_r = float(np.mean(np.hypot(*(iris[1:] - iris[0]).T)))
+    hint_r = _landmark_radius(points, eye)
     aperture = aperture_for(points, eye)          # type: ignore[arg-type]
     base: Dict[str, object] = dict(landmark_centre_px=hint, landmark_radius_px=hint_r,
                                    canthi_px=tuple(aperture.canthi),
@@ -161,8 +170,9 @@ def _eye(gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
         lm_local = aperture.to_local(np.asarray([hint]))[0]
         base["landmark_in_orbit_right_mm"] = -float(lm_local[0]) * lm_mm
         base["landmark_in_orbit_up_mm"] = -float(lm_local[1]) * lm_mm
-    fit: Optional[IrisEdgeFit] = _trace_edge(edge_gray, hint, hint_r)
-    why = _accept(fit, hint, hint_r)
+    search_r = hint_r if trace_r is None else trace_r
+    fit: Optional[IrisEdgeFit] = _trace_edge(edge_gray, hint, search_r)
+    why = _accept(fit, hint, search_r)
     trace = EyeTrace(edge_points=fit.points if fit is not None else None)
     if why is not None or fit is None:
         return PhotoEye(**base, edge_refusal=why), trace
@@ -248,8 +258,25 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
         return PhotoObservation(**common, status="REFUSED", refusal="iris_edge_not_found",          # type: ignore[arg-type]
                                 refusal_detail=f"The iris edge could not be traced ({detail}).",
                                 flags=flags), trace
-    r_r, r_l = eyes["R"].iris_radius_px, eyes["L"].iris_radius_px            # type: ignore[index]
-    mismatch = abs(r_r - r_l) / max(r_r, r_l)                                 # type: ignore[operator]
+    def mismatch_of(es: Dict[Eye, PhotoEye]) -> float:
+        r_r, r_l = es["R"].iris_radius_px, es["L"].iris_radius_px          # type: ignore[index]
+        return abs(r_r - r_l) / max(r_r, r_l)                               # type: ignore[operator]
+
+    mismatch = mismatch_of(eyes)
+    if mismatch > IRIS_EDGE_MAX_RADIUS_MISMATCH:
+        # The two irises are the same size; the face mesh often sizes them
+        # unequally on a small or tilted face, and the trace searches round its
+        # size. Retrace both round their mean; the same agreement check applies.
+        shared = float(np.mean([_landmark_radius(points, e) for e in ("R", "L")]))
+        again: Dict[Eye, PhotoEye] = {}
+        again_trace = PhotoTrace()
+        for eye in ("R", "L"):
+            again[eye], again_trace.eyes[eye] = _eye(gray, edge_gray, points, eye, iris_mm, trace_r=shared)  # type: ignore[index]
+        if all(again[e].iris_centre_px is not None for e in ("R", "L")) \
+                and mismatch_of(again) <= IRIS_EDGE_MAX_RADIUS_MISMATCH:          # type: ignore[index]
+            eyes, trace, mismatch = again, again_trace, mismatch_of(again)
+            common["eyes"] = eyes
+            flags = [*flags, "iris_retraced_shared_size"]
     if mismatch > IRIS_EDGE_MAX_RADIUS_MISMATCH:
         return PhotoObservation(**common, status="REFUSED", refusal="iris_size_mismatch",           # type: ignore[arg-type]
                                 refusal_detail=(f"The two irises differ in size by {mismatch:.0%}; part of one "
@@ -280,6 +307,6 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
             flags.append(f"no_reflex_{e}")                                    # type: ignore[arg-type]
         if eyes[e].pupil_diameter_mm is None:                                 # type: ignore[index]
             flags.append(f"pupil_not_found_{e}")                              # type: ignore[arg-type]
-    if min(r_r, r_l) < float(kb.scalar("photo_min_iris_radius_px").value):    # type: ignore[arg-type,type-var]
+    if min(eyes["R"].iris_radius_px, eyes["L"].iris_radius_px) < float(kb.scalar("photo_min_iris_radius_px").value):    # type: ignore[arg-type,type-var]
         flags.append("small_iris")
     return PhotoObservation(**common, status="OK", flags=flags), trace        # type: ignore[arg-type]

@@ -70,7 +70,8 @@ function photoBadges(o: NinePhotoObservation) {
   if (o.status === "REFUSED") return <Badge tone="bad">{codeText(o.refusal)}</Badge>;
   const bad = o.flags.filter((f) => ["gaze_opposite_to_label", "no_reflex_R", "no_reflex_L"].includes(f));
   const warn = o.flags.filter((f) => ["small_iris", "head_moved", "gaze_not_reached", "face_found_after_padding",
-                                      "ambiguous_reflex_R", "ambiguous_reflex_L", "duplicate_photo"].includes(f));
+                                      "ambiguous_reflex_R", "ambiguous_reflex_L", "duplicate_photo",
+                                      "iris_retraced_shared_size", "twin_light_reflex"].includes(f));
   return (
     <span className="flex flex-wrap gap-1">
       {bad.length === 0 && warn.length === 0 && <Badge tone="ok">measured</Badge>}

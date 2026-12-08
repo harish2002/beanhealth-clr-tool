@@ -113,6 +113,8 @@ const CODE_TEXT: Record<string, string> = {
   ambiguous_reflex: "more than one bright spot could be the reflex",
   ambiguous_reflex_R: "right eye: more than one bright spot could be the reflex",
   duplicate_photo: "the same image as an earlier photo of this gaze: counted once, not averaged",
+  iris_retraced_shared_size: "irises re-traced at one shared size (face mesh sized them unequally)",
+  twin_light_reflex: "two lights: each reflex read as its pair's midpoint",
   ambiguous_reflex_L: "left eye: more than one bright spot could be the reflex",
 };
 

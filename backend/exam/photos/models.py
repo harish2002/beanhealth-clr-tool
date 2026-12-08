@@ -53,6 +53,7 @@ PhotoFlag = Literal[
     "gaze_opposite_to_label",     # the eyes moved away from the labelled gaze — mislabelled or mirrored
     "pupil_not_found_R", "pupil_not_found_L",
     "duplicate_photo",            # the same image as an earlier photo of this position — not averaged again
+    "iris_retraced_shared_size",  # the face mesh sized the irises unequally; both were retraced from their mean size
 ]
 
 
