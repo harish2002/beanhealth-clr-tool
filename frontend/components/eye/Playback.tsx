@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { nerves, nerveIds, type Nerve } from "./anatomy";
 
+import PlaybackEyes from "./PlaybackEyes";
+
 const patterns = {
   III: {
     target: "Attempted inward gaze",
@@ -25,8 +27,8 @@ const patterns = {
     fellow: [-24, 0],
   },
 };
-export default function Playback() {
-  const [id, setId] = useState<Nerve>("VI"),
+export default function Playback({ initial }: { initial: Nerve }) {
+  const [id, setId] = useState<Nerve>(initial),
     [t, setT] = useState(0),
     [running, play] = useState(false);
   useEffect(() => {
@@ -48,49 +50,31 @@ export default function Playback() {
   return (
     <div className="eye-card playback">
       <div className="eye-sidebar">
-        <h2>Movement playback</h2>
+        <h1>Movement playback</h1>
         <p>Choose a right-sided palsy.</p>
-        {nerveIds.map((n) => (
-          <button
-            className="eye-option"
-            aria-pressed={id === n}
-            key={n}
-            onClick={() => {
-              setId(n);
-              play(false);
-              setT(0);
-            }}
-          >
-            {nerves[n]} <small>CN {n}</small>
-          </button>
-        ))}
+        <div className="eye-options">
+          {nerveIds.map((n) => (
+            <button
+              className="eye-option"
+              aria-pressed={id === n}
+              key={n}
+              onClick={() => {
+                setId(n);
+                play(false);
+                setT(0);
+              }}
+            >
+              {nerves[n]} <small>CN {n}</small>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="eye-work">
-        <div className="eye-stage pair-stage">
-          <div className="eye-stamp">Anterior view · patient facing you</div>
-          <div className="eye-pair">
-            {[true, false].map((right) => {
-              const x = right
-                ? p.start[0] + (p.end[0] - p.start[0]) * s
-                : p.fellow[0] * s;
-              const y = right
-                ? p.start[1] + (p.end[1] - p.start[1]) * s
-                : p.fellow[1] * s;
-              return (
-                <div className="eye-unit" key={String(right)}>
-                  <div className="lid">
-                    <div
-                      className="iris"
-                      style={{ left: 50 + x + "%", top: 50 + y + "%" }}
-                    />
-                    {right && id === "III" && <div className="ptosis" />}
-                  </div>
-                  <span>{right ? "Right · affected" : "Left · fellow"}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <PlaybackEyes
+          nerve={id}
+          right={p.start.map((a, i) => a + (p.end[i] - a) * s)}
+          left={p.fellow.map((a) => a * s)}
+        />
         <div className="eye-detail">
           <p className="eyebrow-muted">Illustrative palsy pattern</p>
           <h2>{p.target}</h2>

@@ -1,212 +1,295 @@
 .eye-page {
-  max-width: 1180px;
+  max-width: 1600px;
   margin: auto;
-  padding: 30px clamp(16px, 4vw, 52px) 64px;
-  color: #101827;
+  padding: 0 clamp(20px, 3.6vw, 60px) 32px;
+  color: #13181c;
 }
-.eye-back,
-.eye-sidebar p,
-.eye-detail p,
-.eye-page > p {
-  color: #526071;
-}
-.eye-page h1,
-.eye-card h2 {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 500;
-  line-height: 1.06;
-}
-.eye-page h1 {
-  font-size: clamp(48px, 7vw, 84px);
-  margin: 26px 0;
+.eye-page button:focus-visible,
+.eye-page a:focus-visible {
+  outline: 3px solid #2452cf;
+  outline-offset: 3px;
 }
 .eye-tabs {
   display: flex;
-  border-bottom: 1px solid #d5dbe4;
-  margin: 0 0 26px;
-  gap: 18px;
+  align-items: center;
+  gap: 24px;
+  border-bottom: 1px solid #ddd;
+  margin: 0 0 32px;
+  font-size: 13px;
+  color: #546170;
+}
+.eye-tabs a {
+  margin-right: auto;
 }
 .eye-tabs button {
-  padding: 12px 0;
-  color: #526071;
+  padding: 14px 0;
+  border-bottom: 2px solid transparent;
 }
 .eye-tabs button[aria-pressed="true"] {
-  color: #193eae;
-  border-bottom: 3px solid;
+  color: #1942b1;
+  border-color: #1942b1;
 }
 .eye-card {
   display: grid;
-  grid-template-columns: minmax(190px, 26%) 1fr;
-  border: 1px solid #d5dbe4;
-  border-radius: 14px;
-  overflow: hidden;
-}
-.eye-sidebar,
-.eye-detail {
-  padding: clamp(16px, 2.7vw, 32px);
+  grid-template-columns: minmax(240px, 30%) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 44px);
 }
 .eye-sidebar {
-  border-right: 1px solid #e8ecf2;
+  padding: clamp(12px, 3vw, 44px) clamp(16px, 2.8vw, 42px) 0 0;
+  border-right: 1px solid #dbdde0;
 }
-.eye-sidebar h2 {
-  font-size: 27px;
-  margin-bottom: 18px;
+.eye-sidebar h1,
+.eye-detail h2,
+.eye-option,
+.eye-nerve {
+  font-family: var(--font-display), Georgia, serif;
 }
-.eye-sidebar p {
-  margin-bottom: 14px;
+.eye-sidebar h1 {
+  font-size: clamp(56px, 5.7vw, 96px);
+  letter-spacing: -0.05em;
+  line-height: 0.96;
+  font-weight: 500;
+  margin: 0 0 34px;
+}
+.eye-options {
+  display: grid;
+  gap: 7px;
 }
 .eye-option {
   display: flex;
-  width: 100%;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  line-height: 1.15;
+  padding: 13px 12px;
+  background: white;
+  border: 1px solid #d3d6dc;
+  border-radius: 7px;
   text-align: left;
-  font-size: 14px;
-  padding: 12px 9px;
-  border-bottom: 1px solid #e8ecf2;
+  font-size: clamp(18px, 1.6vw, 26px);
 }
-.eye-option small,
-.eye-stamp,
-.eye-unit span {
+.eye-option:before {
+  content: "";
+  border: 1px solid #93979c;
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.eye-option small {
+  margin-left: auto;
+  white-space: nowrap;
   font-family: var(--font-mono), monospace;
   font-size: 11px;
+  color: #58616c;
 }
 .eye-option[aria-pressed="true"] {
-  background: #edf2ff;
-  color: #193eae;
-  box-shadow: inset 3px 0 #264cbc;
+  background: #eff3ff;
+  border-color: #3054c5;
+  color: #183f9e;
+}
+.eye-option[aria-pressed="true"]:before {
+  background: #2a54ca;
+  box-shadow: inset 0 0 0 3px white;
+  border-color: #3054c5;
 }
 .eye-work {
   min-width: 0;
 }
+.atlas-toolbar,
+.eye-legend,
+.eye-sides,
+.playback-figure figcaption {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  color: #53606c;
+}
+.atlas-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.view-switch {
+  display: flex;
+  border: 1px solid #d5dbe4;
+  border-radius: 6px;
+  padding: 2px;
+}
+.view-switch button {
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.view-switch button[aria-pressed="true"] {
+  color: #123591;
+  background: #eaf0ff;
+}
 .eye-stage {
   position: relative;
-  background: radial-gradient(ellipse at center, #fff, #f0f4f9);
+  height: clamp(310px, 34vw, 590px);
   isolation: isolate;
 }
-.eye-stamp,
-.eye-legend {
-  position: absolute;
-  left: 18px;
-  z-index: 1;
-  pointer-events: none;
+.atlas-plate {
+  object-fit: contain;
+  animation: plate-in 0.24s ease-out;
 }
-.eye-stamp {
-  top: 16px;
-  color: #455369;
+.orbit-canvas {
+  height: 100%;
+  width: 100%;
 }
-.eye-legend {
-  bottom: 15px;
+.orbit-canvas canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+@keyframes plate-in {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas-plate {
+    animation: none;
+  }
+}
+.eye-detail {
+  border-top: 1px solid #d3d6d9;
+  padding-top: 17px;
+  margin-top: 12px;
   display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: 18px;
-  font-size: 11px;
+}
+.eye-detail h2 {
+  font-weight: 500;
+  font-size: clamp(36px, 4.3vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.037em;
+}
+.eye-detail p {
+  margin-top: 7px;
+  color: #526071;
+}
+.eye-detail .eye-nerve {
+  font-size: clamp(19px, 2vw, 31px);
+  line-height: 1.15;
+  color: #232b33;
+}
+.eye-detail button {
+  white-space: nowrap;
+}
+.eye-legend {
+  display: flex;
+  gap: 16px;
+  margin: 18px 0;
 }
 .eye-legend span:before {
   content: "";
   display: inline-block;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  margin-right: 5px;
   background: #315acd;
+  margin-right: 6px;
 }
 .eye-legend span + span:before {
-  background: #d49419;
+  background: #c4861f;
 }
-.orbit-canvas,
-.pair-stage {
-  height: clamp(310px, 36vw, 450px);
+.playback .eye-sidebar p {
+  margin: 0 0 18px;
+  color: #526071;
 }
-.orbit-canvas canvas {
+.playback .eye-detail {
   display: block;
-  touch-action: none;
-  cursor: grab;
 }
-.eye-detail h2 {
-  font-size: 38px;
-  margin: 8px 0;
+.playback-figure figcaption {
+  padding: 12px 0;
 }
-.eye-detail .eye-nerve {
-  color: #153b9d;
-  font-weight: 600;
-  margin-bottom: 7px;
+.playback-figure canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+}
+.eye-sides {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 10px;
 }
 .eye-controls {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   margin-top: 20px;
 }
 .eye-controls input {
   min-width: 0;
   flex: 1;
-  accent-color: #2546ad;
+  accent-color: #234bb9;
 }
-.pair-stage,
-.eye-pair {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+@media (max-width: 900px) {
+  .eye-detail {
+    flex-wrap: wrap;
+  }
+  .eye-sidebar h1 {
+    font-size: 54px;
+  }
+  .eye-option {
+    padding: 11px 9px;
+  }
 }
-.eye-pair {
-  gap: 8%;
-  width: 85%;
-}
-.eye-unit {
-  width: 43%;
-  text-align: center;
-}
-.lid {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 2.25;
-  border-radius: 65% 40% 60% 40% / 78% 65% 68% 55%;
-  background: radial-gradient(ellipse, #fff 38%, #eff0eb 64%, #d3aba2 92%);
-  border-top: 5px solid #82645c;
-  border-bottom: 2px solid #bb9b90;
-}
-.iris {
-  position: absolute;
-  width: 42%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 37% 29%, white 0 4%, transparent 6%),
-    radial-gradient(circle, #151a1e 0 34%, transparent 36%),
-    repeating-conic-gradient(#506660 0deg, #96a299 5deg, #555d4e 9deg);
-  border: 3px solid #415450;
-}
-.ptosis {
-  position: absolute;
-  inset: 0 0 55%;
-  background: linear-gradient(#c9ada2, #c09787);
-  border-bottom: 3px solid #82645c;
-}
-.eye-unit span {
-  display: block;
-  margin-top: 14px;
-}
-@media (max-width: 680px) {
+@media (max-width: 700px) {
+  .eye-page {
+    padding: 0 16px 28px;
+  }
+  .eye-tabs {
+    gap: 12px;
+    margin-bottom: 18px;
+    font-size: 12px;
+  }
   .eye-card {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
   .eye-sidebar {
-    border-right: 0;
-    display: grid;
+    padding: 0;
+    border: 0;
+  }
+  .eye-sidebar h1 {
+    font-size: clamp(40px, 9vw, 56px);
+    margin-bottom: 17px;
+  }
+  .eye-options {
     grid-template-columns: 1fr 1fr;
-    gap: 3px;
+    gap: 5px;
   }
-  .eye-sidebar h2,
-  .eye-sidebar p {
-    grid-column: 1/-1;
-    margin-bottom: 6px;
-  }
-  .eye-tabs button {
-    font-size: 14px;
-  }
-  .eye-controls {
+  .eye-option {
+    gap: 5px;
+    font-size: 17px;
     flex-wrap: wrap;
+  }
+  .eye-option small {
+    font-size: 9px;
+  }
+  .eye-option:before {
+    width: 11px;
+    height: 11px;
+  }
+  .eye-stage {
+    height: clamp(220px, 65vw, 360px);
+  }
+  .eye-detail {
+    margin-top: 4px;
+  }
+  .eye-tabs a {
+    white-space: nowrap;
+  }
+  .atlas-toolbar {
+    font-size: 10px;
   }
 }
