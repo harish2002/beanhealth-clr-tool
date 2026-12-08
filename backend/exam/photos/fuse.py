@@ -30,7 +30,7 @@ import statistics
 from typing import Callable, Dict, List, Optional, Sequence
 
 from exam.capture.session import HeadPose
-from exam.photos.models import PhotoEye, PhotoObservation
+from exam.photos.models import PhotoEye, PhotoObservation, reflex_eyes
 
 EYES = ("R", "L")
 
@@ -40,6 +40,8 @@ SCATTER_KEYS = {
     "reflex_diff_h": "n_R − n_L — the primary cell's horizontal reading",
     "reflex_n_R": "right-eye reflex, nasal — κ when the right eye fixes",
     "reflex_n_L": "left-eye reflex, nasal — κ when the left eye fixes",
+    "reflex_d_R": "right-eye reflex, down — its vertical kappa in a cover photo",
+    "reflex_d_L": "left-eye reflex, down",
     "reflex_diff_v": "d_R − d_L — the vertical reading",
     "orbit_R": "right iris-edge centre between the canthi (RMS of right and up SDs)",
     "orbit_L": "left iris-edge centre between the canthi",
@@ -92,7 +94,14 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
         if value is not None:
             scatter[key] = value
 
-    reflex = [t for t in ok if _both(t, lambda e: e.reflex_nasal_mm) and _both(t, lambda e: e.reflex_down_mm)]
+    # A cover photo reads the open eye's reflex only (the other is covered).
+    read = reflex_eyes(base.position)
+
+    def has_reflex(t: PhotoObservation) -> bool:
+        return all(e in t.eyes and t.eyes[e].reflex_nasal_mm is not None              # type: ignore[index]
+                   and t.eyes[e].reflex_down_mm is not None for e in read)            # type: ignore[index]
+
+    reflex = [t for t in ok if has_reflex(t)]
     clear = [t for t in reflex if not _ambiguous(t)]
     reflex = clear or reflex
     orbit = [t for t in ok if _both(t, lambda e: e.in_orbit_right_mm) and _both(t, lambda e: e.in_orbit_up_mm)]
@@ -104,7 +113,7 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
         if e not in base.eyes:
             continue
         upd: Dict[str, Optional[float]] = {}
-        if reflex:
+        if reflex and e in read:
             upd["reflex_nasal_mm"] = _mean([t.eyes[e].reflex_nasal_mm for t in reflex])   # type: ignore[index]
             upd["reflex_down_mm"] = _mean([t.eyes[e].reflex_down_mm for t in reflex])     # type: ignore[index]
             upd["reflex_hypotheses"] = []          # readings were averaged: the hypotheses of one photo no longer apply
@@ -126,7 +135,9 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
             sy = _sd([float(getattr(t.eyes[e], fy)) for t in group])                          # type: ignore[index]
             if sx is not None and sy is not None:
                 scatter[f"{key}_{e}"] = ((sx ** 2 + sy ** 2) / 2.0) ** 0.5
-        put(f"reflex_n_{e}", _sd([float(t.eyes[e].reflex_nasal_mm) for t in reflex]))       # type: ignore[index,arg-type]
+        if e in read:
+            put(f"reflex_n_{e}", _sd([float(t.eyes[e].reflex_nasal_mm) for t in reflex]))   # type: ignore[index,arg-type]
+            put(f"reflex_d_{e}", _sd([float(t.eyes[e].reflex_down_mm) for t in reflex]))    # type: ignore[index,arg-type]
 
     def n(t: PhotoObservation, e: str) -> float:
         return float(t.eyes[e].reflex_nasal_mm)                                               # type: ignore[index,arg-type]
@@ -134,9 +145,10 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
     def d(t: PhotoObservation, e: str) -> float:
         return float(t.eyes[e].reflex_down_mm)                                                # type: ignore[index,arg-type]
 
-    put("reflex_sum_h", _sd([n(t, "R") + n(t, "L") for t in reflex]))
-    put("reflex_diff_h", _sd([n(t, "R") - n(t, "L") for t in reflex]))
-    put("reflex_diff_v", _sd([d(t, "R") - d(t, "L") for t in reflex]))
+    if len(read) == 2:
+        put("reflex_sum_h", _sd([n(t, "R") + n(t, "L") for t in reflex]))
+        put("reflex_diff_h", _sd([n(t, "R") - n(t, "L") for t in reflex]))
+        put("reflex_diff_v", _sd([d(t, "R") - d(t, "L") for t in reflex]))
 
     poses = [t.head_pose for t in source if t.head_pose is not None]
     head = None if not poses else HeadPose(

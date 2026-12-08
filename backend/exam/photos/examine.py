@@ -2,7 +2,7 @@
 BeanHealth CLR — Nine-photo examination, end to end
 ===================================================
 
-    photos (9 gaze + optional 2 head tilt, up to 3 of each; or one 3 × 3 composite)
+    photos (9 gaze + optional 2 head tilt + optional 2 cover, up to 3 of each; or one 3 × 3 composite)
       → per photo: face, iris edge, reflex, lids, pupil        (extract)
       → per position: average its photos                       (fuse)
       → label check against the primary photo                  (measure)
@@ -46,7 +46,7 @@ from utils.image_utils import downscale_if_needed
 
 # 1.2.0: every photo read at the straight-ahead mm scale (exam.photos.scale) —
 # the traced iris shrinks in eccentric gaze and inflated their mm readings.
-PHOTO_EXAM_VERSION = "1.4.0"
+PHOTO_EXAM_VERSION = "1.5.0"   # 1.5.0: cover photos (each eye's kappa)
 # Photos averaged per position at most (engineering limit: upload size and time).
 MAX_PHOTOS_PER_POSITION = 3
 
@@ -58,12 +58,17 @@ MEASUREMENT_KB_IDS = (
     "kappa_plausible_max_offset_mm", "photo_orbit_consistency_mm", "photo_landmark_excursion_error_mm",
 )
 
+KAPPA_ASSUMED = "Kappa is assumed equal in both eyes; a difference between them shifts every horizontal reading."
+KAPPA_MEASURED = ("Kappa was measured in each eye from the cover photos (one still photo per eye, the open eye "
+                  "looking at the light); a fixation error in a cover photo shifts every reading alike.")
+
 LIMITATIONS = [
     "At most three photos per gaze are averaged; fixation on each target is not verified, and photos "
     "taken in a burst without re-fixating share their fixation error (the KB per-photo error is the floor).",
     "Near fixation; no 6 m distance measurement.",
-    "No cover test: latent (phoria) and intermittent deviations that are controlled in the photo are not seen.",
-    "Kappa is assumed equal in both eyes; a difference between them shifts every horizontal reading.",
+    "No cover test: latent (phoria) and intermittent deviations that are controlled in the photo are not seen. "
+    "Cover photos, when taken, measure each eye's kappa only; they are not read as a cover test.",
+    KAPPA_ASSUMED,
     "The KB default Hirschberg ratio is used (no per-patient calibration from photos); "
     "photographic calibrations in the literature are higher — pending clinician review.",
     "Ductions are read against the fellow eye in the same photo: a limitation equal in both eyes "
@@ -170,7 +175,8 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
         photos=results, positions=[obs[p] for p in order], layout_note=layout_note, fixing_eye=fix, cells=cells, excursions=excursions,
         muscle_actions=actions, measurements=measurements, engine=engine, classification=classification,
         hirschberg_pd_per_mm=Measured(value=ratio, error=pkb.ratio_sd, confidence="MODERATE"),
-        limitations=LIMITATIONS,
+        limitations=[KAPPA_MEASURED if (t == KAPPA_ASSUMED and fix.kappa_difference_h is not None) else t
+                     for t in LIMITATIONS],
         versions={"photo_exam": PHOTO_EXAM_VERSION, "photo_extract": PHOTO_EXTRACT_VERSION,
                   "photo_measurement": PHOTO_MEASUREMENT_VERSION, "engine": ENGINE_VERSION,
                   "kb": kb.version, "kb_sha256": kb.sha256},

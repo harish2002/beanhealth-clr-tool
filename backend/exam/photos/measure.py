@@ -88,6 +88,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from exam.kb.derive import derive_yoke_pairs, eye_muscle_id, field_of_action, fellow
 from exam.kb.loader import KnowledgeBase
+from exam.kb.schema import Eye
 from exam.models import (
     PROTOCOL_POSITIONS,
     Confidence,
@@ -104,6 +105,7 @@ from exam.photos.models import (
     GAZE_DIRECTION,
     CellDerivation,
     EyeExcursion,
+    EyeKappa,
     FixingEye,
     GazeExcursion,
     MuscleAction,
@@ -111,7 +113,7 @@ from exam.photos.models import (
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.3.0"   # 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
+PHOTO_MEASUREMENT_VERSION = "1.4.0"   # 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -240,6 +242,104 @@ def _light_detail(primary: PhotoObservation, n: Dict[str, float], off: Dict[str,
 
 
 # ─────────────────────────────────────────────────────────────
+# Monocular fixation: each eye's own kappa
+# ─────────────────────────────────────────────────────────────
+
+def eye_kappa(o: Optional[PhotoObservation], eye: Eye, kb: PhotoKB) -> EyeKappa:
+    """
+    One eye's kappa from the photo with its fellow covered: the open eye is
+    looking at the light, so its reflex sits at its own kappa. Its error is
+    one photo's reading error (the KB per-photo error, in mm by the ratio —
+    a single eye's reading, so fixation error does not cancel) with the
+    landmark localisation, both over √takes, never below the photos' spread.
+    """
+    pos = f"cover_{fellow(eye)}"
+    if o is None:
+        return EyeKappa(eye=eye, position=pos, status="NOT_MEASURED", reason="not_uploaded")
+    if not _ok(o):
+        return EyeKappa(eye=eye, position=pos, status="NOT_MEASURED", reason=f"photo_refused:{o.refusal}")
+    e = o.eyes.get(eye)                                                   # type: ignore[call-overload]
+    if e is None or e.reflex_nasal_mm is None or e.reflex_down_mm is None:
+        ambiguous = e is not None and bool(e.reflex_hypotheses)
+        return EyeKappa(eye=eye, position=pos, status="NOT_MEASURED",
+                        reason="ambiguous_reflex" if ambiguous else "no_reflex")
+    for flag, reason in (("small_iris", "small_iris"), (f"ambiguous_reflex_{eye}", "ambiguous_reflex")):
+        if flag in o.flags:
+            return EyeKappa(eye=eye, position=pos, status="NOT_MEASURED", reason=reason)
+    nasal, down = float(e.reflex_nasal_mm), float(e.reflex_down_mm)
+    # The open eye must be looking at the light: its reflex where a kappa can
+    # be, the same bound (and pixel allowance) as the primary fixing eye's.
+    allow = kb.k * _loc_mm(e, kb)
+    if math.hypot(nasal - kb.kappa_pop_mm, down) > kb.kappa_max_mm + allow:
+        return EyeKappa(eye=eye, position=pos, status="NOT_MEASURED", reason="not_fixating_light", takes=o.takes)
+    n = max(o.takes, 1)
+    sc = o.scatter_mm
+    loc = _loc_mm(e, kb) / math.sqrt(n)
+    one_photo_mm = kb.photo_pd / kb.ratio
+    err_n = math.hypot(_set_error(one_photo_mm, sc.get(f"reflex_n_{eye}", 0.0), n), loc)
+    err_d = math.hypot(_set_error(one_photo_mm, sc.get(f"reflex_d_{eye}", 0.0), n), loc)
+    return EyeKappa(eye=eye, position=pos, status="OK", takes=n,
+                    nasal_mm=Measured(value=nasal, error=err_n, confidence="MODERATE"),
+                    down_mm=Measured(value=down, error=err_d, confidence="MODERATE"))
+
+
+def _combine_with_prior(measured: float, err: float, prior_sd: float, k: float) -> Tuple[float, float, bool]:
+    """
+    The interocular kappa difference from its measurement and the KB prior
+    (0 ± interocular SD): their inverse-variance mean, which is never less
+    precise than either. When the measurement is further from 0 than k × the
+    two errors combined, this patient's kappas differ beyond the population
+    spread: the measurement alone is used. Returns (value, error, prior_overruled).
+    """
+    if abs(measured) > k * math.hypot(prior_sd, err):
+        return measured, err, True
+    w = prior_sd ** 2 / (prior_sd ** 2 + err ** 2)
+    return w * measured, prior_sd * err / math.hypot(prior_sd, err), False
+
+
+def with_eye_kappas(fix: FixingEye, photos: Dict[str, PhotoObservation], kb: PhotoKB) -> FixingEye:
+    """The fixing eye with each eye's own kappa (cover photos) and the difference every cell uses."""
+    kappas = {e: eye_kappa(photos.get(f"cover_{fellow(e)}"), e, kb) for e in EYES}
+    if not any(f"cover_{e}" in photos for e in EYES):
+        return fix
+    upd: Dict[str, object] = {"eye_kappa": kappas}
+    prior = kb.kappa_sd_mm
+    ok = all(kappas[e].status == "OK" for e in EYES)
+    if fix.eye is None or not ok:
+        missing = [f"{'right' if e == 'R' else 'left'} eye ({kappas[e].reason})" for e in EYES
+                   if kappas[e].status != "OK"]
+        why = (f"no kappa for the {', '.join(missing)}" if missing else "no fixing eye in the straight-ahead photo")
+        upd["kappa_difference_detail"] = (f"Kappa assumed equal in both eyes (0 ± {prior:.2f} mm): {why}. "
+                                          "Both cover photos, each with the open eye looking at the light, "
+                                          "measure it.")
+        return fix.model_copy(update=upd)
+    F, D = fix.eye, fellow(fix.eye)
+    kF, kD = kappas[F].nasal_mm, kappas[D].nasal_mm                        # type: ignore[index]
+    dR, dL = kappas["R"].down_mm, kappas["L"].down_mm
+    h_meas, h_err = kD.value - kF.value, math.hypot(kD.error, kF.error)    # type: ignore[union-attr]
+    v_meas, v_err = dR.value - dL.value, math.hypot(dR.error, dL.error)    # type: ignore[union-attr]
+    h, h_e, h_over = _combine_with_prior(h_meas, h_err, prior, kb.k)
+    v, v_e, v_over = _combine_with_prior(v_meas, v_err, prior, kb.k)
+    upd["kappa_difference_h"] = Measured(value=h, error=h_e, confidence="MODERATE")
+    upd["kappa_difference_v"] = Measured(value=v, error=v_e, confidence="MODERATE")
+
+    def said(name: str, meas: float, err: float, val: float, val_err: float, over: bool) -> str:
+        if over:
+            return (f"{name} {meas:+.2f} ± {err:.2f} mm — further from equal than the population spread "
+                    f"({prior:.2f} mm) allows, so the measurement is used alone")
+        return (f"{name} {meas:+.2f} ± {err:.2f} mm measured, {val:+.2f} ± {val_err:.2f} mm combined with the "
+                f"population spread (0 ± {prior:.2f} mm)")
+
+    eye_word = {"R": "right", "L": "left"}
+    upd["kappa_difference_detail"] = (
+        f"Kappa measured in each eye with the other covered: right {kappas['R'].nasal_mm.value:+.2f} mm nasal, "  # type: ignore[union-attr]
+        f"left {kappas['L'].nasal_mm.value:+.2f} mm nasal. "                                                     # type: ignore[union-attr]
+        + said(f"Horizontal difference ({eye_word[D]} − {eye_word[F]})", h_meas, h_err, h, h_e, h_over) + "; "
+        + said("vertical difference (right − left)", v_meas, v_err, v, v_e, v_over) + ".")
+    return fix.model_copy(update=upd)
+
+
+# ─────────────────────────────────────────────────────────────
 # Deviation cells
 # ─────────────────────────────────────────────────────────────
 
@@ -285,8 +385,14 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     nR, nL = eR.reflex_nasal_mm, eL.reflex_nasal_mm
     dR, dL = float(eR.reflex_down_mm), float(eL.reflex_down_mm)        # type: ignore[arg-type]
     kappa = fix.kappa_mm
-    h_mm = 2.0 * kappa - nR - nL
-    v_mm = dR - dL
+    # The two eyes' kappa differ by Δκ (cover photos), else 0 ± the KB interocular SD.
+    dk_h, dk_v = fix.kappa_difference_h, fix.kappa_difference_v
+    dkh, dkv = (dk_h.value if dk_h else 0.0), (dk_v.value if dk_v else 0.0)
+    sd_h = dk_h.error if dk_h else kb.kappa_sd_mm
+    sd_v = dk_v.error if dk_v else kb.kappa_sd_mm
+    kappa_key = "kappa_difference" if dk_h else "kappa_assumption"
+    h_mm = 2.0 * kappa + dkh - nR - nL
+    v_mm = dR - dL - dkv
     # The KB ratio is linear in degrees (deg/mm); the deviation's angle converts
     # to PD at the end (PD = 100 tan θ), so a large version does not inflate it.
     h_deg, v_deg = kb.deg_per_mm * h_mm, kb.deg_per_mm * v_mm
@@ -326,13 +432,13 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     terms_h = {
         "photo": photo_h,
         "landmarks": slope_h * h_loc_mm,
-        "kappa_assumption": slope_h * kb.kappa_sd_mm,
+        kappa_key: slope_h * sd_h,
         "hirschberg_ratio": slope_h * abs(h_mm) * kb.ratio_rel,
     }
     terms_v = {
         "photo": _set_error(kb.photo_pd, slope_v * sc_o.get("reflex_diff_v", 0.0), n_o),
         "landmarks": slope_v * math.hypot(loc_R, loc_L) / math.sqrt(n_o),
-        "kappa_assumption": slope_v * kb.kappa_sd_mm,
+        "kappa_assumption" if dk_v is None else "kappa_difference": slope_v * sd_v,
         "hirschberg_ratio": slope_v * abs(v_mm) * kb.ratio_rel,
     }
     # A resolved reflex ambiguity: κ chosen among primary readings (every
@@ -350,17 +456,17 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     # from the primary photo (its photo error and the fixing eye's landmarks).
     shared_h = {
         "hirschberg_ratio": math.copysign(terms_h["hirschberg_ratio"], h_mm),
-        "kappa_assumption": math.hypot(terms_h["kappa_assumption"], kappa_choice),
+        "kappa_assumption": math.hypot(terms_h[kappa_key], kappa_choice),
         "primary_photo": primary_part,
         "primary_fixing_eye_landmarks": slope_h * (1.0 if is_primary else 2.0) * fix_loc / math.sqrt(n_p),
     }
     shared_v = {
         "hirschberg_ratio_v": math.copysign(terms_v["hirschberg_ratio"], v_mm),
-        "kappa_assumption_v": terms_v["kappa_assumption"],
+        "kappa_assumption_v": slope_v * sd_v,
     }
     return CellDerivation(
         position=position, status="OK", n_right_mm=nR, n_left_mm=nL, d_right_mm=dR, d_left_mm=dL,
-        kappa_mm=kappa, horizontal_mm=h_mm, vertical_mm=v_mm,
+        kappa_mm=kappa, kappa_difference_mm=dkh, kappa_difference_v_mm=dkv, horizontal_mm=h_mm, vertical_mm=v_mm,
         horizontal_pd=Measured(value=h, error=err_h, confidence=conf, shared=shared_h),
         vertical_pd=Measured(value=v, error=err_v, confidence=conf, shared=shared_v),
         error_terms_pd={k: round(t, 3) for k, t in terms_h.items()},
@@ -741,6 +847,7 @@ def measure_photos(photos: Dict[str, PhotoObservation], kb: PhotoKB
                    ) -> Tuple[ExamMeasurements, FixingEye, List[CellDerivation], List[GazeExcursion],
                               List[MuscleAction]]:
     primary, fix, choice = resolve_primary(photos.get("primary"), kb)
+    fix = with_eye_kappas(fix, photos, kb)
     if primary is not None:
         photos = {**photos, "primary": primary}
     cells = [cell(primary, primary, fix, kb, p, choice_pd=choice) if p == "primary" and fix.kappa_mm is not None
