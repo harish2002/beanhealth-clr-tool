@@ -37,6 +37,7 @@ export const FIVE_ORDER: NineGazePosition[] = ["primary", "right", "left", "up",
 export const TILT_ORDER: NineGazePosition[] = ["tilt_right", "tilt_left"];
 /** Monocular fixation, named by the covered eye: each photo measures the OPEN eye's own kappa. */
 export const COVER_ORDER: NineGazePosition[] = ["cover_L", "cover_R"];
+export const POSTURE_ORDER: NineGazePosition[] = ["head_posture"];
 /** The covered eye of a cover position (null for every other position). */
 export const coveredEye = (p: NineGazePosition): ExamEye | null =>
   p === "cover_R" ? "R" : p === "cover_L" ? "L" : null;
@@ -47,14 +48,19 @@ export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
   custom: "Custom",
 };
 
-/** The capture order for a protocol, with the head tilts and cover photos appended when asked. */
+/**
+ * The capture order for a protocol, with the head tilts and cover photos
+ * appended when asked. The head-posture photo comes FIRST: the patient's own
+ * posture, before the head is straightened for the straight-ahead photo.
+ */
 export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePosition[] = [],
-                             covers = false): NineGazePosition[] {
+                             covers = false, posture = false): NineGazePosition[] {
   const base = id === "nine" ? NINE_ORDER : id === "five" ? FIVE_ORDER
     : NINE_ORDER.filter((p) => p === "primary" || custom.includes(p));
   const withTilts = tilts || (id === "custom" && custom.some((p) => p.startsWith("tilt_")));
   const withCovers = covers || (id === "custom" && custom.some((p) => p.startsWith("cover_")));
-  return [...base, ...(withTilts ? TILT_ORDER : []), ...(withCovers ? COVER_ORDER : [])];
+  const withPosture = posture || (id === "custom" && custom.includes("head_posture"));
+  return [...(withPosture ? POSTURE_ORDER : []), ...base, ...(withTilts ? TILT_ORDER : []), ...(withCovers ? COVER_ORDER : [])];
 }
 
 // ── Thresholds (interface, see the header) ──────────────────────────────────
@@ -184,7 +190,9 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
   add("size", r >= MIN_IRIS_PX, "Move the phone closer to the eyes");
 
   const p = f.pose;
-  if (position === "primary" || covered) {
+  if (position === "head_posture") {
+    // No head check: the posture is the patient's own, whatever it is.
+  } else if (position === "primary" || covered) {
     const ok = Math.abs(p.yaw_deg) <= FACING_TOLERANCE_DEG && Math.abs(p.pitch_deg) <= FACING_TOLERANCE_DEG;
     add("head", ok, Math.abs(p.yaw_deg) > Math.abs(p.pitch_deg)
       ? "Turn the head to face the camera" : "Level the chin with the camera");
@@ -232,6 +240,7 @@ export function promptFor(position: NineGazePosition): { title: string; sub: str
     case "primary": return { title: "Look straight at the light", sub: "Head facing the camera, chin level" };
     case "tilt_right": return { title: "Tilt the head to the right shoulder", sub: "Eyes stay on the light" };
     case "tilt_left": return { title: "Tilt the head to the left shoulder", sub: "Eyes stay on the light" };
+    case "head_posture": return { title: "Look at the light", sub: "Head as they usually hold it — don't straighten it yet" };
     case "cover_L": return { title: "Cover the LEFT eye", sub: "The right eye looks at the light" };
     case "cover_R": return { title: "Cover the RIGHT eye", sub: "The left eye looks at the light" };
     default: return { title: `Look ${words(position)}`, sub: "Head still — move the eyes only" };

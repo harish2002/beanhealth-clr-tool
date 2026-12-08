@@ -17,7 +17,7 @@ import { useState } from "react";
 import type { ExamEye, ExamGaze, NineCell, NineGazeResult, NineMeasured, NinePhotoObservation } from "@/lib/types";
 import {
   EXAMINER_GRID, EYE_WORD, POSITION_ARROW, POSITION_LABEL, REVIEW_LABEL, TIER_STYLE,
-  beyond, codeText, fmt, gazeParts, muscleName, pdText, pdToDeg, reasonText, signed, unapproved,
+  beyond, codeText, fmt, gazeParts, muscleName, pdText, pdToDeg, postureParts, reasonText, signed, unapproved,
 } from "@/lib/nineGaze";
 
 const EYES: ExamEye[] = ["R", "L"];
@@ -374,7 +374,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
         </div>
       </Step>
 
-      <Step n={6} title="Lids and pupils"
+      <Step n={6} title={result.head_posture ? "Lids, pupils and head posture" : "Lids and pupils"}
             sub="From the straight-ahead photo, by each eye's iris scale: palpebral fissure width (corner to corner) and height, the upper lid's distance from the top of the iris (+ = white of the eye showing above it), and the pupil when it separates from the iris. The fissure ratio compares the eye looking toward the nose with straight ahead.">
         <table className="text-[12.5px] tabular">
           <thead className="text-ink-400 text-[10.5px] uppercase tracking-wide">
@@ -398,6 +398,25 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             ))}
           </tbody>
         </table>
+        {result.head_posture && (
+          <div className="mt-4 rounded-xl border border-ink-100 p-3.5 max-w-xl">
+            <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400 font-semibold mb-2">Head posture — own posture against straight ahead</p>
+            {result.head_posture.status === "OK" ? (
+              <table className="text-[12.5px] tabular mb-2">
+                <tbody>
+                  {postureParts(result.head_posture).map((p) => (
+                    <tr key={p.label} className="border-b border-ink-50">
+                      <td className="py-1 pr-6 text-ink-700">{p.label}</td>
+                      <td className={p.beyond ? "font-semibold text-ink-900" : "text-ink-500"}>{p.text}</td>
+                      <td className="pl-4 text-[11px] text-ink-400">{p.beyond ? "beyond measurement error" : "within error"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            <p className="text-[11.5px] text-ink-500">{result.head_posture.summary}</p>
+          </div>
+        )}
       </Step>
 
       <Step n={7} title="Rules engine"

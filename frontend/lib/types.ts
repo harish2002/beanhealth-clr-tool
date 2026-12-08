@@ -520,7 +520,8 @@ export interface ExamResult {
 // Head still, eyes move. "right" = the patient looks to THEIR right.
 
 // cover_R / cover_L: one eye covered (named by the covered eye), the other looking at the light.
-export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L";
+// head_posture: the patient's own head posture, taken before the head is straightened.
+export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture";
 
 export interface NineMeasured extends ExamMeasured { shared?: Record<string, number> }
 
@@ -695,11 +696,24 @@ export interface NineFixingEye {
   kappa_difference_detail?: string | null;
 }
 
+/** The patient's own head posture against the straight-ahead photo (degrees, ± the KB head-rotation error). */
+export interface NineHeadPosture {
+  status:        "OK" | "NOT_MEASURED";
+  reason:        string | null;
+  face_turn_deg: NineMeasured | null;   // + = face turned toward the patient's right
+  head_tilt_deg: NineMeasured | null;   // + = toward the right shoulder
+  chin_deg:      NineMeasured | null;   // + = chin up
+  beyond_error:  ("face_turn" | "head_tilt" | "chin")[];
+  summary:       string;
+  takes:         number;
+}
+
 export interface NineGazeResult {
   photos:               { observation: NinePhotoObservation; images: NineStepImages }[];   // every uploaded photo
   positions:            NinePhotoObservation[];   // averaged per position — what was measured
   layout_note:          string | null;
   fixing_eye:           NineFixingEye;
+  head_posture?:        NineHeadPosture | null;
   cells:                NineCell[];
   excursions:           NineGazeExcursion[];
   muscle_actions:       NineMuscleAction[];

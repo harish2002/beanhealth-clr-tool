@@ -14,7 +14,7 @@
 import type { ExamEye, ExamGaze, NineGazeResult } from "@/lib/types";
 import {
   EXAMINER_GRID, EYE_WORD, POSITION_ARROW, POSITION_LABEL, REVIEW_LABEL, TIER_STYLE,
-  codeText, gazeParts, gazeSentence, muscleName, pdText, pdToDeg, reasonText, unapproved,
+  codeText, gazeParts, gazeSentence, muscleName, pdText, pdToDeg, postureParts, reasonText, unapproved,
 } from "@/lib/nineGaze";
 
 const EYES: ExamEye[] = ["R", "L"];
@@ -81,6 +81,14 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
           <p>{c.comitance}</p>
           <p className="text-ink-600">{c.patterns.length ? c.patterns.join(" · ") : c.patterns_note}</p>
         </div>
+        {result.head_posture && (
+          <div className="col-span-2"><H>Head posture (own posture against straight ahead)</H>
+            {result.head_posture.status === "OK"
+              ? <p className="tabular">{postureParts(result.head_posture).map((p, i) =>
+                  <span key={p.label} className={p.beyond ? "font-semibold" : "text-ink-500"}>{i ? " · " : ""}{p.label} {p.text}{p.beyond ? "" : " (within error)"}</span>)}</p>
+              : <p className="text-ink-600">{result.head_posture.summary}</p>}
+          </div>
+        )}
         <div className="col-span-2 mt-1"><H>Possible underlying abnormality</H>
           {c.suspected.length === 0 ? <p className="text-ink-600">{c.suspected_note}</p> : (
             <ul className="space-y-0.5">

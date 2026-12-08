@@ -122,3 +122,10 @@ test("cover: green only when the covered eye shows no light and the open one doe
   // Head must face the camera, as for the straight-ahead photo.
   assert.equal(frameChecks("cover_R", state(pts, pose(15), { R: false, L: true }), null).find((c) => c.id === "head")?.ok, false);
 });
+
+test("head posture: taken first, before the straight-ahead photo; no head check", () => {
+  assert.deepEqual(captureOrder("five", false, [], false, true).slice(0, 2), ["head_posture", "primary"]);
+  // A turned, tilted head is the point of this photo: still all green.
+  assert.ok(allOk(frameChecks("head_posture", state(face(), pose(18, -6, 12)), null)));
+  assert.equal(frameChecks("head_posture", state(face(), pose(), { R: true, L: false }), null).find((c) => c.id === "reflex")?.ok, false);
+});

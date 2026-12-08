@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import GazeCrop from "./GazeCrop";
 import type { ExamGaze, NineGazePosition } from "@/lib/types";
-import { COVERS, EXAMINER_GRID, POSITION_ARROW, POSITION_LABEL, TILTS } from "@/lib/nineGaze";
+import { COVERS, EXAMINER_GRID, POSITION_ARROW, POSITION_LABEL, POSTURE, TILTS } from "@/lib/nineGaze";
 
 export const MAX_TAKES = 3;
 
@@ -177,6 +177,18 @@ export default function NineGazeUpload({ value, onChange }: {
         </p>
         <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-[640px]">
           {COVERS.map((pos) => (
+            <Slot key={pos} position={pos} files={value.photos[pos] ?? []} onFiles={(f) => set(pos, f)} small />
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[12px] text-ink-500 mb-2">
+          Optional — the patient&apos;s own head posture, looking at the light, taken before you straighten the head
+          (face turn, head tilt and chin angle, against the straight-ahead photo):
+        </p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-[640px]">
+          {POSTURE.map((pos) => (
             <Slot key={pos} position={pos} files={value.photos[pos] ?? []} onFiles={(f) => set(pos, f)} small />
           ))}
         </div>

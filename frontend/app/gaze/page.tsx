@@ -42,11 +42,12 @@ export default function GazePage() {
   const [custom, setCustom] = useState<NineGazePosition[]>(["right", "left", "up", "down"]);
   const [tilts, setTilts] = useState(false);
   const [covers, setCovers] = useState(false);
+  const [posture, setPosture] = useState(false);
   const [takes, setTakes] = useState(2);
   const [auto, setAuto] = useState(true);
   const [voice, setVoice] = useState(true);
   const [shots, setShots] = useState<CameraPhotos>({});
-  const order = captureOrder(protocol, tilts, custom, covers);
+  const order = captureOrder(protocol, tilts, custom, covers, posture);
 
   function acceptCameraPhotos(p: CameraPhotos) {
     setShots(p);
@@ -144,6 +145,8 @@ export default function GazePage() {
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={tilts} onChange={(e) => setTilts(e.target.checked)} /> Head tilts (3-step test)</label>
                     <label className="flex items-center gap-1.5" title="Cover each eye in turn: the open eye's reflex is its own kappa, so the reading no longer assumes both eyes' kappa are equal">
                       <input type="checkbox" checked={covers} onChange={(e) => setCovers(e.target.checked)} /> Cover each eye (kappa per eye)</label>
+                    <label className="flex items-center gap-1.5" title="Taken first, before the head is straightened: face turn, head tilt and chin angle against the straight-ahead photo">
+                      <input type="checkbox" checked={posture} onChange={(e) => setPosture(e.target.checked)} /> Own head posture (taken first)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Take by itself when ready</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Spoken instructions</label>
                     <label className="flex items-center gap-1.5">Photos per gaze

@@ -331,7 +331,7 @@ export async function analyseNineGaze(
   const form = new FormData();
   // Up to three photos per position: the field is repeated, the server averages them.
   for (const [pos, files] of Object.entries(photos)) {
-    if (composite && !pos.startsWith("tilt_") && !pos.startsWith("cover_")) continue;
+    if (composite && !pos.startsWith("tilt_") && !pos.startsWith("cover_") && pos !== "head_posture") continue;
     for (const file of files ?? []) form.append(pos, file);
   }
   if (composite) form.append("composite", composite);
