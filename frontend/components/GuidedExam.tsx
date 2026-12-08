@@ -38,6 +38,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type { FaceMesh, Results } from "@mediapipe/face_mesh";
 import { getExamProtocol, postExamEvaluate, postExamReport } from "@/lib/api";
 import { rgbaToGray } from "@/lib/eyeVision";
@@ -712,6 +713,10 @@ export default function GuidedExam() {
             </select>
           </label>
         )}
+        <p className="text-[12.5px] text-ink-600">
+          No stand or calibration card? <Link href="/self" className="text-blue-600 underline">Self test, eyes only</Link>:
+          front camera, head locked by the tracker, nine points in the room, repeated.
+        </p>
         {selfExam && (
           <p className="text-[12.5px] text-ink-600 rounded-md bg-ink-50 px-3 py-2">
             You need a stand at eye level and the calibration card: two dots 7 cm either side of the camera lens.
@@ -753,14 +758,26 @@ export default function GuidedExam() {
   const capturing = stage === "capture";
 
   return (
-    // While capturing on a phone the exam takes the whole screen: the camera stays
-    // fixed at the top and the panel below scrolls on its own.
+    // While capturing on a phone the exam takes the whole screen and nothing in it
+    // scrolls together: upright, the tracker is fixed at the top (you line the
+    // dot up in the box first), the camera below it, then the controls, which
+    // scroll on their own if they must.
     <div className={capturing ? "fixed inset-0 z-50 flex flex-col bg-white lg:static lg:z-auto lg:block" : ""}>
+      {capturing && current && (
+        <div className="flex-none lg:hidden max-lg:landscape:hidden border-b border-ink-100 bg-white px-3 pt-2 pb-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[13.5px] font-semibold text-ink-900 truncate">{positionLabel(current)}</span>
+            <span className="text-[12px] font-mono text-ink-500">{idx + 1}/{total}</span>
+          </div>
+          <p className="text-[12px] text-ink-600 leading-snug line-clamp-2">{current.instruction}</p>
+          <ExamPoseGuide compact plan={current} pose={live.pose} distanceCm={Number(distanceCm)} className="mt-1" />
+        </div>
+      )}
       <div className={capturing
         ? "flex-1 min-h-0 flex flex-col max-lg:landscape:flex-row lg:grid lg:grid-cols-[1fr_340px] lg:gap-6"
         : "grid gap-6 lg:grid-cols-[1fr_340px]"}>
-        <div className={capturing ? "flex-none max-lg:landscape:w-[58%] max-lg:landscape:h-full lg:space-y-3" : "hidden"}>
-          <div className={`relative bg-black overflow-hidden h-[55dvh] max-lg:landscape:h-full lg:h-auto lg:aspect-video lg:rounded-card ${cameraOn ? "" : "hidden"}`}>
+        <div className={capturing ? "flex-1 min-h-0 flex flex-col max-lg:landscape:flex-none max-lg:landscape:w-[58%] max-lg:landscape:h-full lg:block lg:space-y-3" : "hidden"}>
+          <div className={`relative bg-black overflow-hidden flex-1 min-h-0 max-lg:landscape:h-full lg:flex-none lg:h-auto lg:aspect-video lg:rounded-card ${cameraOn ? "" : "hidden"}`}>
             <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
             <canvas ref={overlayRef} className="absolute inset-0 w-full h-full pointer-events-none" />
             {current && (
@@ -797,13 +814,17 @@ export default function GuidedExam() {
           )}
         </div>
 
-        <aside className={capturing ? "flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-4 space-y-4 lg:p-0 lg:overflow-visible" : "space-y-4 order-last lg:order-none lg:col-start-2 lg:row-start-1"}>
+        <aside className={capturing
+          ? "flex-none max-h-[36dvh] max-lg:landscape:flex-1 max-lg:landscape:max-h-none min-h-0 min-w-0 overflow-y-auto overscroll-contain p-2.5 space-y-3 border-t border-ink-100 lg:border-0 lg:max-h-none lg:p-0 lg:overflow-visible"
+          : "space-y-4 order-last lg:order-none lg:col-start-2 lg:row-start-1"}>
           {capturing && current && (
-            <div className="surface-raised p-5 space-y-3">
-              <p className="eyebrow">Position {idx + 1} of {total}</p>
-              <h3 className="text-[17px] font-semibold text-ink-900">{positionLabel(current)}</h3>
-              <p className="text-[13.5px] text-ink-600">{current.instruction}</p>
-              <ExamPoseGuide className="lg:hidden" plan={current} pose={live.pose} distanceCm={Number(distanceCm)} />
+            <div className="surface-raised p-3 lg:p-5 space-y-2.5 lg:space-y-3">
+              <div className="max-lg:portrait:hidden space-y-3">
+                <p className="eyebrow">Position {idx + 1} of {total}</p>
+                <h3 className="text-[17px] font-semibold text-ink-900">{positionLabel(current)}</h3>
+                <p className="text-[13.5px] text-ink-600">{current.instruction}</p>
+              </div>
+              <ExamPoseGuide className="hidden max-lg:landscape:block" plan={current} pose={live.pose} distanceCm={Number(distanceCm)} />
               {rotated && (
                 <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 space-y-2">
                   <p>
@@ -820,10 +841,10 @@ export default function GuidedExam() {
                   Voice guide on: listen and keep your eyes on the light. Recording starts by itself when your head holds the position.
                 </p>
               )}
-              <div className={`rounded-md px-3 py-2 text-[13px] ${guidance?.onTarget ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+              <div className={`max-lg:portrait:hidden rounded-md px-3 py-2 text-[13px] ${guidance?.onTarget ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
                 {guidance?.onTarget ? "On target — hold still" : guidance?.hints.map((h) => <div key={h}>{h}</div>)}
               </div>
-              <dl className="grid grid-cols-3 gap-1 text-[12px] text-ink-500 font-mono">
+              <dl className="max-lg:portrait:hidden grid grid-cols-3 gap-1 text-[12px] text-ink-500 font-mono">
                 <dt>yaw</dt><dt>pitch</dt><dt>roll</dt>
                 <dd className="text-ink-900">{live.pose ? live.pose.yaw_deg.toFixed(0) : "–"}°</dd>
                 <dd className="text-ink-900">{live.pose ? live.pose.pitch_deg.toFixed(0) : "–"}°</dd>
@@ -874,7 +895,7 @@ export default function GuidedExam() {
           )}
 
           {plan && (
-            <ol className="surface p-4 text-[12.5px] space-y-1">
+            <ol className={`surface p-4 text-[12.5px] space-y-1 ${capturing ? "max-lg:hidden" : ""}`}>
               {plan.positions.map((p, i) => {
                 const frames = captures[p.position];
                 const fps = frames ? effectiveFps(frames) : null;

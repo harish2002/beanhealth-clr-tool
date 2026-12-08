@@ -10,6 +10,7 @@
  */
 
 import { useState } from "react";
+import Link from "next/link";
 import { TopBar } from "@/components/ui/Chrome";
 import NineGazeUpload, { type NineGazeUploadValue } from "@/components/NineGazeUpload";
 import NineGazeSteps from "@/components/NineGazeSteps";
@@ -93,6 +94,7 @@ export default function GazePage() {
                   <p>Take up to 3 photos of each gaze: between photos, let the patient look away and back to the target. They are averaged, which makes small differences between gazes measurable.</p>
                   <p>Lift the upper lids gently for down-gaze if they cover the iris.</p>
                   <p>Remove glasses. Use the rear camera; photos must not be mirrored.</p>
+                  <p>Testing on yourself? <Link href="/self" className="text-blue-600 underline">Self test</Link> takes these with the front camera and repeats them.</p>
                 </div>
                 {error && <p role="alert" className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
                 <button type="button" disabled={!ready || busy} onClick={analyse} className="btn-primary w-full disabled:opacity-40">

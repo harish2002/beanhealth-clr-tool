@@ -27,7 +27,7 @@ const ACCENT = "#1B47C4";            // clinical-600
 const EYE_X = { R: 78, L: 122 } as const;
 const EYE_Y = 116;
 
-function FaceFigure({ plan, distanceCm }: { plan: ExamPositionPlan; distanceCm: number }) {
+function FaceFigure({ plan, distanceCm, size }: { plan: ExamPositionPlan; distanceCm: number; size: string }) {
   const f = figureFor(plan, distanceCm);
   const id = useId().replace(/:/g, "");
   const fx = f.featureDx * 46, fy = f.featureDy * 40;
@@ -38,7 +38,7 @@ function FaceFigure({ plan, distanceCm }: { plan: ExamPositionPlan; distanceCm: 
     { key: "patient_left", x: 142 },
   ] as const;
   return (
-    <svg viewBox="0 0 200 232" className="w-[132px] lg:w-[230px] h-auto" role="img"
+    <svg viewBox="0 0 200 232" className={size} role="img"
          aria-label={`Target position: ${figureCaption(plan)}`}>
       {/* The phone: the light at the lens and the two calibration dots */}
       <rect x="34" y="6" width="132" height="20" rx="6" fill="#1F2937" />
@@ -105,7 +105,9 @@ function FaceFigure({ plan, distanceCm }: { plan: ExamPositionPlan; distanceCm: 
 const MAP = 150, C = MAP / 2, PX_PER_DEG = 1.55;   // ±40° across the map
 const at = (deg: number) => C + Math.max(-45, Math.min(45, deg)) * PX_PER_DEG;
 
-function PoseMap({ plan, pose }: { plan: ExamPositionPlan; pose: ExamHeadPose | null }) {
+function PoseMap({ plan, pose, size, compact }: {
+  plan: ExamPositionPlan; pose: ExamHeadPose | null; size: string; compact: boolean;
+}) {
   const target = screenPose(plan.head);
   const tol = plan.head.tolerance_deg * PX_PER_DEG;
   const live = pose ? screenPose(pose) : null;
@@ -113,7 +115,7 @@ function PoseMap({ plan, pose }: { plan: ExamPositionPlan; pose: ExamHeadPose | 
   const roll = plan.head.roll_deg;
   return (
     <div className="flex flex-col items-center gap-1">
-      <svg viewBox={`0 0 ${MAP} ${MAP}`} className="w-[120px] lg:w-[200px] h-auto" role="img" aria-label="Head position: target window and current pose">
+      <svg viewBox={`0 0 ${MAP} ${MAP}`} className={size} role="img" aria-label="Head position: target window and current pose">
         <rect x="0.5" y="0.5" width={MAP - 1} height={MAP - 1} rx="8" fill="#F8FAFC" stroke="#E2E8F0" />
         <line x1={C} y1="16" x2={C} y2={MAP - 16} stroke="#E2E8F0" />
         <line x1="16" y1={C} x2={MAP - 16} y2={C} stroke="#E2E8F0" />
@@ -128,7 +130,7 @@ function PoseMap({ plan, pose }: { plan: ExamPositionPlan; pose: ExamHeadPose | 
         <text x={MAP - 9} y={C} textAnchor="middle" fontSize="8.5" fill="#64748B" transform={`rotate(90 ${MAP - 9} ${C})`}>their left</text>
       </svg>
       {roll && (
-        <svg viewBox="0 0 150 30" className="w-[120px] lg:w-[200px] h-auto" role="img" aria-label="Head tilt: target range and current tilt">
+        <svg viewBox="0 0 150 30" className={compact ? "w-[110px] h-auto" : "w-[120px] lg:w-[200px] h-auto"} role="img" aria-label="Head tilt: target range and current tilt">
           <line x1="8" y1="12" x2="142" y2="12" stroke="#E2E8F0" strokeWidth="6" strokeLinecap="round" />
           {/* Screen x = −roll: a tilt to the patient's right shoulder leans to the image left. */}
           <line x1={75 - roll.max * 1.1} y1="12" x2={75 - roll.min * 1.1} y2="12" stroke={ok ? "#059669" : ACCENT} strokeWidth="6" strokeLinecap="round" />
@@ -137,19 +139,29 @@ function PoseMap({ plan, pose }: { plan: ExamPositionPlan; pose: ExamHeadPose | 
           <text x="142" y="28" textAnchor="end" fontSize="8.5" fill="#64748B">left shoulder</text>
         </svg>
       )}
-      <p className="text-[11px] text-ink-400">{live ? (ok ? "In the window — hold still" : "Move the dot into the box") : "Waiting for the face"}</p>
+      {!compact && <p className="text-[11px] text-ink-400">{live ? (ok ? "In the window — hold still" : "Move the dot into the box") : "Waiting for the face"}</p>}
     </div>
   );
 }
 
-export default function ExamPoseGuide({ plan, pose, distanceCm, className = "" }: {
+export default function ExamPoseGuide({ plan, pose, distanceCm, className = "", compact = false }: {
   plan: ExamPositionPlan; pose: ExamHeadPose | null; distanceCm: number; className?: string;
+  /** Phone capture: the tracker first and biggest, the figure beside it, no captions. */
+  compact?: boolean;
 }) {
+  if (compact) {
+    return (
+      <div className={`flex items-center justify-center gap-3 ${className}`}>
+        <PoseMap plan={plan} pose={pose} size="h-[20dvh] max-h-[170px] w-auto" compact />
+        <FaceFigure plan={plan} distanceCm={distanceCm} size="h-[17dvh] max-h-[150px] w-auto" />
+      </div>
+    );
+  }
   return (
     <div className={`surface p-3 lg:p-4 ${className}`}>
       <div className="flex flex-wrap items-start justify-center gap-x-3 lg:gap-x-6 gap-y-3">
-        <FaceFigure plan={plan} distanceCm={distanceCm} />
-        <PoseMap plan={plan} pose={pose} />
+        <FaceFigure plan={plan} distanceCm={distanceCm} size="w-[132px] lg:w-[230px] h-auto" />
+        <PoseMap plan={plan} pose={pose} size="w-[120px] lg:w-[200px] h-auto" compact={false} />
       </div>
       <p className="mt-2 text-[13px] text-ink-800 text-center">{figureCaption(plan)}</p>
       <p className="text-[11px] text-ink-400 text-center">
