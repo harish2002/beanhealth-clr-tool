@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Dict, Tuple
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -525,3 +526,28 @@ def test_api_does_not_average_a_photo_with_itself():
     # The same file twice is one measurement, not two: flagged, and the error does not shrink.
     assert "duplicate_photo" in body["photos"][1]["observation"]["flags"]
     assert body["positions"][0]["takes"] == 1 and body["cells"][0]["takes"] == 1
+
+
+class TestEdgeStretch:
+    """A faint, small iris (a journal figure, a dim clinic photo) is traced once its region is stretched."""
+
+    @staticmethod
+    def _faint_eye(r: float = 10.0, iris: int = 96, sclera: int = 112):
+        import cv2
+        img = np.full((80, 80), sclera, np.uint8)
+        cv2.circle(img, (40, 40), int(r), iris, -1, lineType=cv2.LINE_AA)
+        return cv2.GaussianBlur(img, (0, 0), 1.2)
+
+    def test_faint_edge_needs_the_stretch(self):
+        from exam.photos.extract import _trace_edge
+        from pipeline.module2_iris_edge import _accept, fit_iris_edge
+        g = self._faint_eye()
+        assert _accept(fit_iris_edge(g, (40.0, 40.0), 10.0), (40.0, 40.0), 10.0) is not None
+        fit = _trace_edge(g, (41.0, 39.0), 10.0)
+        assert _accept(fit, (41.0, 39.0), 10.0) is None
+        assert abs(fit.centre[0] - 40.0) < 0.5 and abs(fit.centre[1] - 40.0) < 0.5   # the edge did not move
+        assert abs(fit.radius - 10.0) < 0.8
+
+    def test_flat_region_gives_no_edge(self):
+        from exam.photos.extract import _trace_edge
+        assert _trace_edge(np.full((80, 80), 100, np.uint8), (40.0, 40.0), 10.0) is None

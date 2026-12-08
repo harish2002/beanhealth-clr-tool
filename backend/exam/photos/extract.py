@@ -9,7 +9,11 @@ Per photo (head still, eyes on a target, light at the camera):
   2. Iris edge, per eye: the screening pipeline's Module 2b trace — the
      left and right arcs only, where the lids rarely reach, on the
      full-resolution photo — gives the reference centre and radius. The
-     two irises must agree in size (a hidden edge otherwise).
+     eye's own region is first stretched to the full grey range (a linear
+     map, so no edge moves): Module 2b's step threshold is absolute, and a
+     small or low-contrast iris (a journal figure, a dim clinic photo)
+     otherwise never clears it. The two irises must agree in size (a
+     hidden edge otherwise).
   3. Corneal light reflex, per eye: Module 3's percentile threshold and
      3-way filter on a crop round the iris (the photo-upload route's
      settings: a saved photo's reflex is small and dimmer than a live
@@ -49,7 +53,7 @@ from utils.exceptions import CLRError
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTRACT_VERSION = "1.0.0"
+PHOTO_EXTRACT_VERSION = "1.1.0"   # 1.1.0: per-eye contrast stretch before the iris-edge trace
 
 # The photo-upload route's reflex settings (main.py /analyse-test): saved
 # photos show a smaller, dimmer reflex than a live torch bloom.
@@ -59,6 +63,10 @@ UPLOAD_REFLEX = dict(min_area_ratio=0.0003, max_area_ratio=0.25, min_peak_bright
 PAD_RATIOS = (0.6, 1.0)
 _LABEL = {"R": "right", "L": "left"}
 OUTER_CANTHUS = {"R": 33, "L": 263}
+# Eye region the contrast stretch spans (landmark iris radii round the hint) and
+# the grey-level percentiles mapped to 0 and 255.
+STRETCH_HALF_WIDTH_RADII = 2.0
+STRETCH_PERCENTILES = (2.0, 98.0)
 
 
 @dataclass
@@ -122,6 +130,31 @@ def _reflex(rgb: np.ndarray, gray: np.ndarray, centre: Tuple[float, float], radi
     return (fine if fine is not None else (rx + x0, ry + y0)), None, ambiguous
 
 
+def _trace_edge(edge_gray: np.ndarray, hint: Tuple[float, float], hint_r: float) -> Optional[IrisEdgeFit]:
+    """Module 2b's iris-edge trace on the eye's own region, linearly stretched to 0–255.
+
+    A linear map keeps every edge where it is (the strongest step on a ray
+    stays the strongest); it only lifts a faint iris–sclera step over the
+    tracer's absolute threshold.
+    """
+    h, w = edge_gray.shape[:2]
+    half = int(math.ceil(STRETCH_HALF_WIDTH_RADII * hint_r)) + 2
+    x0, y0 = max(0, int(hint[0]) - half), max(0, int(hint[1]) - half)
+    x1, y1 = min(w, int(hint[0]) + half + 1), min(h, int(hint[1]) + half + 1)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return None
+    roi = edge_gray[y0:y1, x0:x1].astype(np.float32)
+    lo, hi = np.percentile(roi, STRETCH_PERCENTILES)
+    if hi - lo < 1.0:
+        return None
+    stretched = np.clip((roi - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+    fit = fit_iris_edge(stretched, (hint[0] - x0, hint[1] - y0), hint_r)
+    if fit is None:
+        return None
+    return IrisEdgeFit(centre=(fit.centre[0] + x0, fit.centre[1] + y0), radius=fit.radius, n_points=fit.n_points,
+                       residual=fit.residual, points=fit.points + np.array([x0, y0], dtype=float))
+
+
 def _pts(points: np.ndarray, idx) -> List[Tuple[float, float]]:
     return [(float(points[i, 0]), float(points[i, 1])) for i in idx]
 
@@ -141,7 +174,7 @@ def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.nd
         lm_local = aperture.to_local(np.asarray([hint]))[0]
         base["landmark_in_orbit_right_mm"] = -float(lm_local[0]) * lm_mm
         base["landmark_in_orbit_up_mm"] = -float(lm_local[1]) * lm_mm
-    fit: Optional[IrisEdgeFit] = fit_iris_edge(edge_gray, hint, hint_r)
+    fit: Optional[IrisEdgeFit] = _trace_edge(edge_gray, hint, hint_r)
     why = _accept(fit, hint, hint_r)
     trace = EyeTrace(edge_points=fit.points if fit is not None else None)
     if why is not None or fit is None:
