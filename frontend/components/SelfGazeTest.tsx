@@ -14,9 +14,14 @@
  *     distance and where your face sits; the picture below shows the outline
  *     your face should fill.
  *  3. Once locked, the phone talks: look at the camera, then at nine points in
- *     the room, eyes only. The screen goes dark except the light at the top
- *     (the corneal reflex), and it takes photos while the head stays locked.
- *     If the head moves, it stops and asks you to line up again.
+ *     the room, eyes only, and it takes photos while the head stays where it
+ *     locked (lib/selfTest holdState, looser than the lock: the face mesh's
+ *     head angle moves a little with the eyes alone). If the head really
+ *     moves, it stops and asks you to line up again.
+ *     The screen never changes brightness during a round: in a dim room it is
+ *     what lights the face, and a darker screen loses the face and changes the
+ *     camera's exposure between photos. The white circle at the top is the
+ *     brightest thing on it and makes the corneal reflex.
  *  4. Repeat. Each repetition is analysed by /exam/photos/analyse (photos are
  *     processed in memory there and discarded); the results page shows how
  *     well the repetitions agree against the error the server states.
@@ -33,9 +38,9 @@ import { ExamVoice, VOICE_RATES } from "@/lib/examVoice";
 import type { VoiceSpeed } from "@/lib/examVoice";
 import {
   DISTANCE_CAL_KEY, LOCK_TOLERANCE_DEG, SELF_GAZES, calibrateDistance, canthalSpanPx, distanceFrom, eyeMidpoint,
-  gazeInstruction, gazeShort, loadDistanceCal, lockState, repeatability, trackerDot, withoutImages,
+  gazeInstruction, gazeShort, holdState, loadDistanceCal, lockState, repeatability, trackerDot, withoutImages,
 } from "@/lib/selfTest";
-import type { DistanceCal, LockState, Spread } from "@/lib/selfTest";
+import type { DistanceCal, HeadRef, LockState, Spread } from "@/lib/selfTest";
 import NineGazeSteps from "@/components/NineGazeSteps";
 import type { ExamGaze, ExamHeadPose, NineGazeResult } from "@/lib/types";
 
@@ -87,11 +92,13 @@ interface Run {
   lastBeep: number;
   token: number;
   distances: number[];
+  /** Where the head locked; the photos check against it. */
+  ref: HeadRef | null;
 }
 
 const newRun = (): Run => ({
   phase: "intro", rep: 0, gi: 0, photos: {}, t0: 0, nextShot: 0, lockedSince: null, lostSince: null,
-  lastBeep: 0, token: 0, distances: [],
+  lastBeep: 0, token: 0, distances: [], ref: null,
 });
 
 function storage(): Storage | null {
@@ -123,6 +130,7 @@ export default function SelfGazeTest() {
   const [voiceSpeed, setVoiceSpeed] = useState<VoiceSpeed>("normal");
   const [live, setLive] = useState<Live>({ pose: null, distanceCm: null, lock: null, fps: null });
   const [phase, setPhase] = useState<Phase>("intro");
+  const [lostReason, setLostReason] = useState<string | null>(null);
   const [progress, setProgress] = useState({ rep: 0, gi: 0, shots: 0 });
   const [calProgress, setCalProgress] = useState<number | null>(null);
   const [repList, setRepList] = useState<Rep[]>([]);
@@ -252,7 +260,10 @@ export default function SelfGazeTest() {
     analyse(n, files);
   }, [analyse]);
 
-  const testTick = useCallback((now: number, lock: LockState, points: V3[] | null, distance: number | null) => {
+  const testTick = useCallback((
+    now: number, lock: LockState, points: V3[] | null, pose: ExamHeadPose | null,
+    distance: number | null, centre: [number, number] | null,
+  ) => {
     const run = runRef.current;
     const v = voice();
     switch (run.phase) {
@@ -265,7 +276,12 @@ export default function SelfGazeTest() {
       case "lock":
         if (lock.locked) {
           run.lockedSince ??= now;
-          if (now - run.lockedSince > LOCK_HOLD_MS) { run.lockedSince = null; startGaze(); }
+          if (now - run.lockedSince > LOCK_HOLD_MS && pose && centre) {
+            run.lockedSince = null;
+            run.ref = { pose, distanceCm: distance, centre };
+            setLostReason(null);
+            startGaze();
+          }
           else if (now - run.lastBeep > 140) { v?.beep(1250, 45); run.lastBeep = now; }
         } else {
           run.lockedSince = null;
@@ -276,16 +292,20 @@ export default function SelfGazeTest() {
         return;
       case "shoot": {
         const g = SELF_GAZES[run.gi];
-        if (!lock.locked || !points || !frameRef.current) {
+        const hold = run.ref ? holdState(run.ref, pose, distance, centre) : { held: lock.locked, reason: null };
+        if (!hold.held || !points || !frameRef.current) {
           run.lostSince ??= now;
           if (now - run.lastBeep > 450) { v?.beep(240, 160); run.lastBeep = now; }
           if (now - run.lostSince > LOST_MS) {
+            const why = hold.reason ?? "Your head moved";
             run.token++;
             run.photos[g] = [];
             run.phase = "lock";
             run.lostSince = null;
+            run.ref = null;
             setPhase("lock");
-            void v?.say("Your head moved. Look at the screen and line up again.");
+            setLostReason(why);
+            void v?.say(`${why}. Look at the screen and line up again.`);
           }
           return;
         }
@@ -345,7 +365,7 @@ export default function SelfGazeTest() {
         }
       }
     }
-    if (st === "test" && lock) testTick(now, lock, points, distance);
+    if (st === "test" && lock) testTick(now, lock, points, pose, distance, centre);
     drawOverlay(W, H, lock?.locked ?? false);
     if (now - t.lastUi > UI_EVERY_MS) {
       t.lastUi = now;
@@ -591,7 +611,8 @@ export default function SelfGazeTest() {
   }
 
   // Camera stages: fixed full screen, nothing scrolls. Top: the light. Then the tracker. Then your picture.
-  const dark = stage === "test" && (phase === "instructing" || phase === "settle" || phase === "shoot");
+  // Eyes on a room point: the screen stays exactly as bright (it lights the face); only the words change.
+  const looking = stage === "test" && (phase === "instructing" || phase === "settle" || phase === "shoot");
   const gaze = SELF_GAZES[progress.gi];
   const lock = live.lock;
   const facing = live.pose !== null && Math.abs(live.pose.yaw_deg) <= LOCK_TOLERANCE_DEG
@@ -603,7 +624,10 @@ export default function SelfGazeTest() {
           : `Hold the phone ${rulerCm} cm from your eyes, then tap Measure`)
     : phase === "intro" ? "Listen…"
       : phase === "rest" ? "Round done — sit back, then line up again"
-        : lock?.locked ? "Locked — hold still" : lock?.hints[0] ?? "Face the phone";
+        : looking ? `Eyes on: ${gazeShort(gaze)} · head still`
+          : lock?.locked ? "Locked — hold still"
+            : lostReason ? `${lostReason} — line up again: ${lock?.hints[0] ?? "dot in the box"}`
+              : lock?.hints[0] ?? "Face the phone";
 
   return (
     <div className="fixed inset-0 z-50 bg-black text-white flex flex-col select-none">
@@ -619,13 +643,13 @@ export default function SelfGazeTest() {
         </span>
       </div>
 
-      {/* 2 · The tracker: dot in the box, distance, what to do. Hidden while you look away. */}
-      <div className={`flex-none px-3 pb-2 transition-opacity ${dark ? "opacity-0" : "opacity-100"}`}>
+      {/* 2 · The tracker: dot in the box, distance, what to do. */}
+      <div className="flex-none px-3 pb-2">
         <div className="rounded-xl bg-neutral-900 border border-white/10 p-2.5 flex gap-3 items-stretch">
           <Tracker pose={live.pose} locked={lock?.locked ?? false} />
           <div className="flex-1 min-w-0 flex flex-col gap-1.5">
             <DistanceBar cm={live.distanceCm} target={cal?.distanceCm ?? Number(rulerCm)} measuring={stage === "measure"} />
-            <p className={`text-[14px] font-semibold leading-snug ${lock?.locked && stage === "test" ? "text-emerald-400" : "text-amber-300"}`}>{hint}</p>
+            <p className={`text-[14px] font-semibold leading-snug ${looking ? "text-white" : lock?.locked && stage === "test" ? "text-emerald-400" : "text-amber-300"}`}>{hint}</p>
             {stage === "test" && <GazeDots gi={progress.gi} phase={phase} />}
             {stage === "test" && phase !== "lock" && phase !== "intro" && phase !== "rest" && (
               <p className="text-[12px] text-white/60">Now: {gazeShort(gaze)} · photo {Math.min(progress.shots + 1, perGaze)}/{perGaze}</p>
@@ -635,7 +659,7 @@ export default function SelfGazeTest() {
       </div>
 
       {/* 3 · Your picture, mirrored like a mirror, with the outline to fill. */}
-      <div className={`flex-1 min-h-0 relative mx-3 mb-3 rounded-xl overflow-hidden bg-neutral-950 transition-opacity ${dark ? "opacity-0" : "opacity-100"}`}>
+      <div className="flex-1 min-h-0 relative mx-3 mb-3 rounded-xl overflow-hidden bg-neutral-950">
         <div className="absolute inset-0 -scale-x-100">
           <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
           <canvas ref={overlayRef} className="absolute inset-0 w-full h-full pointer-events-none" />
@@ -656,11 +680,6 @@ export default function SelfGazeTest() {
         )}
         {error && <p className="absolute inset-x-3 top-3 rounded-md bg-red-600/90 px-3 py-2 text-[13px]">{error}</p>}
       </div>
-      {dark && (
-        <p className="absolute inset-x-0 bottom-6 text-center text-[13px] text-white/25">
-          Eyes on: {gazeShort(gaze)} · head still
-        </p>
-      )}
     </div>
   );
 }

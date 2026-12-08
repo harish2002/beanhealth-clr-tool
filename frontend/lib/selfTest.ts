@@ -34,7 +34,45 @@ export const LOCK_DISTANCE_FRACTION = 0.07;
 /** Eye midpoint further than this (fraction of frame width) from its calibrated place is not locked. */
 export const LOCK_CENTRE_FRACTION = 0.06;
 
+/**
+ * While the eyes are on a room point the head is only checked against where it
+ * was when it locked, and loosely: the face mesh's head angle moves a few
+ * degrees with the eyes and lids alone. These catch a head that really moved;
+ * the server still measures the head change between photos (head_change_deg).
+ */
+export const HOLD_TOLERANCE_DEG = 9;
+export const HOLD_DISTANCE_FRACTION = 0.1;
+export const HOLD_CENTRE_FRACTION = 0.08;
+
 export const DISTANCE_CAL_KEY = "beanhealth.self.distanceCal";
+
+/** Where the head was when it locked. */
+export interface HeadRef {
+  pose: ExamHeadPose;
+  distanceCm: number | null;
+  centre: [number, number];
+}
+
+/**
+ * Whether the head is still where it locked, while the eyes look away.
+ * reason: why not (shown and spoken), null when held.
+ */
+export function holdState(
+  ref: HeadRef, pose: ExamHeadPose | null, distanceCm: number | null, centre: [number, number] | null,
+): { held: boolean; reason: string | null } {
+  if (!pose || !centre) return { held: false, reason: "The phone lost sight of your face" };
+  const dYaw = pose.yaw_deg - ref.pose.yaw_deg, dPitch = pose.pitch_deg - ref.pose.pitch_deg;
+  if (Math.abs(dYaw) > HOLD_TOLERANCE_DEG) return { held: false, reason: `Head turned ${Math.round(Math.abs(dYaw))}°` };
+  if (Math.abs(dPitch) > HOLD_TOLERANCE_DEG) return { held: false, reason: `Chin moved ${Math.round(Math.abs(dPitch))}°` };
+  if (ref.distanceCm !== null && distanceCm !== null
+      && Math.abs(distanceCm - ref.distanceCm) > HOLD_DISTANCE_FRACTION * ref.distanceCm) {
+    return { held: false, reason: `Head moved ${distanceCm > ref.distanceCm ? "back" : "closer"}` };
+  }
+  if (Math.hypot(centre[0] - ref.centre[0], centre[1] - ref.centre[1]) > HOLD_CENTRE_FRACTION) {
+    return { held: false, reason: "Head moved sideways" };
+  }
+  return { held: true, reason: null };
+}
 
 /** What one ruler measurement records about this person, this camera. */
 export interface DistanceCal {

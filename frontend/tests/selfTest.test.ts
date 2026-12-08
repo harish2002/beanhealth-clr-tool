@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  calibrateDistance, canthalSpanPx, distanceFrom, gazeInstruction, loadDistanceCal, lockState, repeatability, sd,
+  calibrateDistance, canthalSpanPx, distanceFrom, gazeInstruction, holdState, loadDistanceCal, lockState, repeatability, sd,
   SELF_GAZES, trackerDot, withoutImages, DISTANCE_CAL_KEY,
 } from "../lib/selfTest.ts";
 import type { DistanceCal } from "../lib/selfTest.ts";
@@ -119,4 +119,18 @@ test("saved data keeps the measurements and drops every picture", () => {
   const out = withoutImages(result(1, 1, 1));
   assert.deepEqual(out.photos, [{ observation: { position: "primary" } }]);
   assert.ok(!JSON.stringify(out).includes("data:"));
+});
+
+test("hold: the head is checked against where it locked, loosely", () => {
+  const ref = { pose: pose(3, -4), distanceCm: 30, centre: [0.5, 0.5] as [number, number] };
+  // Eyes on a room point shift the mesh's head angle a few degrees: still held.
+  assert.deepEqual(holdState(ref, pose(8, 2), 31, [0.52, 0.49]), { held: true, reason: null });
+  // Held even though the absolute angle is past the 5° lock: only the change counts.
+  assert.equal(holdState(ref, pose(10, -10), 30, [0.5, 0.5]).held, true);
+  assert.match(holdState(ref, pose(15, -4), 30, [0.5, 0.5]).reason ?? "", /Head turned 12°/);
+  assert.match(holdState(ref, pose(3, 7), 30, [0.5, 0.5]).reason ?? "", /Chin moved 11°/);
+  assert.match(holdState(ref, pose(3, -4), 34, [0.5, 0.5]).reason ?? "", /back/);
+  assert.match(holdState(ref, pose(3, -4), 26, [0.5, 0.5]).reason ?? "", /closer/);
+  assert.match(holdState(ref, pose(3, -4), 30, [0.6, 0.5]).reason ?? "", /sideways/);
+  assert.match(holdState(ref, null, null, null).reason ?? "", /lost sight/);
 });
