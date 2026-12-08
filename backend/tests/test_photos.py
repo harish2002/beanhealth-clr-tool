@@ -628,3 +628,24 @@ class TestAmbiguousReflexes:
         primary = cells[0]
         assert primary.status == "OK" and primary.horizontal_pd.value < 0
         assert "reflex_choice" in primary.error_terms_pd and primary.error_terms_pd["reflex_choice"] > 0
+
+
+class TestEyeStripPadding:
+
+    def test_points_map_back_from_an_upscaled_padded_strip(self, monkeypatch):
+        """A face found only after the last fallback (×3, bottom-heavy pad) lands on the strip's own pixels."""
+        from exam.photos import extract as X
+        strip = np.zeros((40, 100, 3), np.uint8)
+        scale, top, bottom, left, right = X.PADDINGS[-1]
+        seen = []
+
+        def fake(img):
+            seen.append(img.shape[:2])
+            if len(seen) < len(X.PADDINGS) + 1:
+                return None
+            t, l = int(40 * scale * top), int(100 * scale * left)
+            return np.array([[l + 30.0 * scale, t + 20.0 * scale, 6.0 * scale]])
+        monkeypatch.setattr(X, "face_landmarks", fake)
+        pts, padded = X._mesh(strip)
+        assert padded and pts[0].tolist() == pytest.approx([30.0, 20.0, 6.0])
+        assert seen[-1][0] > 40 * scale                    # the strip was upscaled and padded

@@ -54,11 +54,16 @@ from utils.constants import IRIS_EDGE_MAX_RADIUS_MISMATCH
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTRACT_VERSION = "1.2.0"   # 1.1.0: per-eye contrast stretch before the iris-edge trace;
+PHOTO_EXTRACT_VERSION = "1.3.0"   # 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
                                   # 1.2.0: reflexes from exam.photos.optics (top-hat, twin lights)
 
-# Border padding tried when the face touches the photo edge (fraction of the side).
-PAD_RATIOS = (0.6, 1.0)
+# Border padding tried when the face touches the photo edge, in order:
+# (upscale, top, bottom, left, right) as fractions of the side. The
+# symmetric pads suit a face cut at the frame; the bottom-heavy ones suit an
+# eye-only strip (a 9-gaze tile cropped above the nose, or a masked face),
+# where the missing lower face is what the face detector needs room for.
+PADDINGS = ((1, .3, .3, .3, .3), (1, .5, .5, .5, .5),
+            (1, .2, 1.2, .3, .3), (1, .3, 2.0, .4, .4), (3, .3, 2.0, .4, .4))
 _LABEL = {"R": "right", "L": "left"}
 OUTER_CANTHUS = {"R": 33, "L": 263}
 # Eye region the contrast stretch spans (landmark iris radii round the hint) and
@@ -84,14 +89,17 @@ def _mesh(rgb: np.ndarray) -> Tuple[Optional[np.ndarray], bool]:
     if pts is not None:
         return pts, False
     h, w = rgb.shape[:2]
-    for ratio in PAD_RATIOS:
-        px, py = int(w * ratio / 2), int(h * ratio / 2)
-        padded = cv2.copyMakeBorder(rgb, py, py, px, px, cv2.BORDER_CONSTANT, value=(128, 128, 128))
+    for scale, top, bottom, left, right in PADDINGS:
+        im = cv2.resize(rgb, (w * scale, h * scale), interpolation=cv2.INTER_CUBIC) if scale > 1 else rgb
+        t, b, l, r = int(h * scale * top), int(h * scale * bottom), int(w * scale * left), int(w * scale * right)
+        padded = cv2.copyMakeBorder(im, t, b, l, r, cv2.BORDER_CONSTANT, value=(128, 128, 128))
         pts = face_landmarks(padded)
         if pts is not None:
             pts = pts.copy()
-            pts[:, 0] -= px
-            pts[:, 1] -= py
+            pts[:, 0] = (pts[:, 0] - l) / scale
+            pts[:, 1] = (pts[:, 1] - t) / scale
+            if pts.shape[1] > 2:
+                pts[:, 2] = pts[:, 2] / scale
             return pts, True
     return None, False
 
