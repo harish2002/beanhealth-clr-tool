@@ -85,7 +85,7 @@ export default function LandingPage() {
     <main className="min-h-screen bg-white text-ink-900">
       <TopBar
         right={
-          <Link href="/patient" className="btn-primary btn-sm whitespace-nowrap shrink-0">
+          <Link href="/screening" className="btn-primary btn-sm whitespace-nowrap shrink-0">
             Start screening
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
@@ -124,8 +124,8 @@ export default function LandingPage() {
               thirty seconds.
             </p>
 
-            <div className="mt-9 flex flex-col sm:flex-row gap-3">
-              <Link href="/patient" className="btn-primary">
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/screening" className="btn-primary">
                 Start screening
                 <ArrowRight />
               </Link>
@@ -135,6 +135,7 @@ export default function LandingPage() {
               <Link href="/exam" className="btn-secondary">
                 Gaze examination
               </Link>
+              <Link href="/eye-explorer" className="btn-secondary">3D eye explorer</Link>
               <a href="#method" className="btn-secondary">
                 How the measurement works
               </a>
@@ -291,7 +292,7 @@ export default function LandingPage() {
                 You&rsquo;ll enter patient details next, then move straight to torch capture.
               </p>
             </div>
-            <Link href="/patient" className="btn-primary shrink-0">
+            <Link href="/screening" className="btn-primary shrink-0">
               Start screening
               <ArrowRight />
             </Link>

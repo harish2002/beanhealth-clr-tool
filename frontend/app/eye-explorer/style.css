@@ -1,0 +1,212 @@
+.eye-page {
+  max-width: 1180px;
+  margin: auto;
+  padding: 30px clamp(16px, 4vw, 52px) 64px;
+  color: #101827;
+}
+.eye-back,
+.eye-sidebar p,
+.eye-detail p,
+.eye-page > p {
+  color: #526071;
+}
+.eye-page h1,
+.eye-card h2 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 500;
+  line-height: 1.06;
+}
+.eye-page h1 {
+  font-size: clamp(48px, 7vw, 84px);
+  margin: 26px 0;
+}
+.eye-tabs {
+  display: flex;
+  border-bottom: 1px solid #d5dbe4;
+  margin: 0 0 26px;
+  gap: 18px;
+}
+.eye-tabs button {
+  padding: 12px 0;
+  color: #526071;
+}
+.eye-tabs button[aria-pressed="true"] {
+  color: #193eae;
+  border-bottom: 3px solid;
+}
+.eye-card {
+  display: grid;
+  grid-template-columns: minmax(190px, 26%) 1fr;
+  border: 1px solid #d5dbe4;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.eye-sidebar,
+.eye-detail {
+  padding: clamp(16px, 2.7vw, 32px);
+}
+.eye-sidebar {
+  border-right: 1px solid #e8ecf2;
+}
+.eye-sidebar h2 {
+  font-size: 27px;
+  margin-bottom: 18px;
+}
+.eye-sidebar p {
+  margin-bottom: 14px;
+}
+.eye-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  font-size: 14px;
+  padding: 12px 9px;
+  border-bottom: 1px solid #e8ecf2;
+}
+.eye-option small,
+.eye-stamp,
+.eye-unit span {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+}
+.eye-option[aria-pressed="true"] {
+  background: #edf2ff;
+  color: #193eae;
+  box-shadow: inset 3px 0 #264cbc;
+}
+.eye-work {
+  min-width: 0;
+}
+.eye-stage {
+  position: relative;
+  background: radial-gradient(ellipse at center, #fff, #f0f4f9);
+  isolation: isolate;
+}
+.eye-stamp,
+.eye-legend {
+  position: absolute;
+  left: 18px;
+  z-index: 1;
+  pointer-events: none;
+}
+.eye-stamp {
+  top: 16px;
+  color: #455369;
+}
+.eye-legend {
+  bottom: 15px;
+  display: flex;
+  gap: 18px;
+  font-size: 11px;
+}
+.eye-legend span:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: #315acd;
+}
+.eye-legend span + span:before {
+  background: #d49419;
+}
+.orbit-canvas,
+.pair-stage {
+  height: clamp(310px, 36vw, 450px);
+}
+.orbit-canvas canvas {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.eye-detail h2 {
+  font-size: 38px;
+  margin: 8px 0;
+}
+.eye-detail .eye-nerve {
+  color: #153b9d;
+  font-weight: 600;
+  margin-bottom: 7px;
+}
+.eye-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+.eye-controls input {
+  min-width: 0;
+  flex: 1;
+  accent-color: #2546ad;
+}
+.pair-stage,
+.eye-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.eye-pair {
+  gap: 8%;
+  width: 85%;
+}
+.eye-unit {
+  width: 43%;
+  text-align: center;
+}
+.lid {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2.25;
+  border-radius: 65% 40% 60% 40% / 78% 65% 68% 55%;
+  background: radial-gradient(ellipse, #fff 38%, #eff0eb 64%, #d3aba2 92%);
+  border-top: 5px solid #82645c;
+  border-bottom: 2px solid #bb9b90;
+}
+.iris {
+  position: absolute;
+  width: 42%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 37% 29%, white 0 4%, transparent 6%),
+    radial-gradient(circle, #151a1e 0 34%, transparent 36%),
+    repeating-conic-gradient(#506660 0deg, #96a299 5deg, #555d4e 9deg);
+  border: 3px solid #415450;
+}
+.ptosis {
+  position: absolute;
+  inset: 0 0 55%;
+  background: linear-gradient(#c9ada2, #c09787);
+  border-bottom: 3px solid #82645c;
+}
+.eye-unit span {
+  display: block;
+  margin-top: 14px;
+}
+@media (max-width: 680px) {
+  .eye-card {
+    grid-template-columns: 1fr;
+  }
+  .eye-sidebar {
+    border-right: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .eye-sidebar h2,
+  .eye-sidebar p {
+    grid-column: 1/-1;
+    margin-bottom: 6px;
+  }
+  .eye-tabs button {
+    font-size: 14px;
+  }
+  .eye-controls {
+    flex-wrap: wrap;
+  }
+}

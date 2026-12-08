@@ -9,6 +9,7 @@
  * and referral, and prints the referral report.
  */
 
+import { nerveIds } from "@/components/eye/anatomy";
 import { useState } from "react";
 import Link from "next/link";
 import { TopBar } from "@/components/ui/Chrome";
@@ -23,7 +24,9 @@ const ERROR_TEXT: Record<string, string> = {
   NETWORK_ERROR: "Could not reach the analysis server. Check the connection and try again.",
 };
 
-export default function GazePage() {
+export default function GazePage({searchParams}: {searchParams: {focus?: string | string[]}}) {
+  const requested = typeof searchParams.focus === "string" ? searchParams.focus.split(",") : [];
+  const focus = nerveIds.filter(id => requested.includes(id));
   const [upload, setUpload] = useState<NineGazeUploadValue>({ photos: {}, composite: null, mode: "separate" });
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
@@ -76,6 +79,12 @@ export default function GazePage() {
 
       <main className="flex-1 px-4 sm:px-6 py-6 md:py-8 print:p-0">
         <div className="max-w-6xl mx-auto print:max-w-none">
+          {focus.length > 0 && <section className="mb-5 rounded-xl border border-clinical-100 bg-clinical-50 p-4">
+            <h2 className="font-semibold">Selected nerve review · {focus.map(id => "CN " + id).join(", ")}</h2>
+            {result && <ul className="mt-2 grid gap-1 sm:grid-cols-2 text-sm">{result.muscle_actions.filter(action =>
+              focus.some(id => action.nerve.split(" ").slice(0,2).join(" ") === "CN " + id)
+            ).map(action => <li key={action.muscle}>{action.muscle} · {action.name} · {action.state.toLowerCase().replace(/_/g," ")}</li>)}</ul>}
+          </section>}
           {!result && (
             <div className="grid lg:grid-cols-[1fr_300px] gap-8">
               <fieldset disabled={busy}>
