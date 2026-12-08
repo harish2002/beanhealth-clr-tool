@@ -82,6 +82,7 @@ adducting gaze photo.
 
 from __future__ import annotations
 
+import itertools
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -234,7 +235,12 @@ def _confidence(o: PhotoObservation, primary: PhotoObservation, kb: PhotoKB) -> 
 
 
 def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix: FixingEye,
-         kb: PhotoKB, position: str) -> CellDerivation:
+         kb: PhotoKB, position: str, choice_pd: Tuple[float, float] = (0.0, 0.0)) -> CellDerivation:
+    """
+    One gaze cell. choice_pd: how far (H, V PD) the reading moves across the
+    reflex readings the iris position allowed (resolve_reflexes) — an error
+    term of its own, so a resolved ambiguity never reads more precise than it is.
+    """
     if not _ok(o):
         reason = "not_uploaded" if o is None else f"photo_refused:{o.refusal}"
         return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason=reason)
@@ -249,7 +255,9 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     assert primary is not None
     eR, eL = o.eyes["R"], o.eyes["L"]
     if eR.reflex_nasal_mm is None or eL.reflex_nasal_mm is None:
-        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="no_reflex")
+        ambiguous = any(e.reflex_hypotheses for e in (eR, eL))
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA",
+                              reason="ambiguous_reflex" if ambiguous else "no_reflex")
     nR, nL = eR.reflex_nasal_mm, eL.reflex_nasal_mm
     dR, dL = float(eR.reflex_down_mm), float(eL.reflex_down_mm)        # type: ignore[arg-type]
     kappa = fix.kappa_mm
@@ -303,6 +311,13 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
         "kappa_assumption": slope_v * kb.kappa_sd_mm,
         "hirschberg_ratio": slope_v * abs(v_mm) * kb.ratio_rel,
     }
+    # A resolved reflex ambiguity: κ chosen among primary readings (every
+    # horizontal cell reads it), and this photo's own choice.
+    kappa_choice = 0.0 if is_primary else slope_h * 2.0 * fix.kappa_choice_mm
+    if kappa_choice > 0 or choice_pd[0] > 0:
+        terms_h["reflex_choice"] = math.hypot(kappa_choice, choice_pd[0])
+    if choice_pd[1] > 0:
+        terms_v["reflex_choice"] = choice_pd[1]
     conf, reasons = _confidence(o, primary, kb)
     err_h = math.sqrt(sum(t ** 2 for t in terms_h.values()))
     err_v = math.sqrt(sum(t ** 2 for t in terms_v.values()))
@@ -311,7 +326,7 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
     # from the primary photo (its photo error and the fixing eye's landmarks).
     shared_h = {
         "hirschberg_ratio": math.copysign(terms_h["hirschberg_ratio"], h_mm),
-        "kappa_assumption": terms_h["kappa_assumption"],
+        "kappa_assumption": math.hypot(terms_h["kappa_assumption"], kappa_choice),
         "primary_photo": primary_part,
         "primary_fixing_eye_landmarks": slope_h * (1.0 if is_primary else 2.0) * fix_loc / math.sqrt(n_p),
     }
@@ -328,6 +343,111 @@ def cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix
         confidence=conf, confidence_reasons=reasons, orbit_nasal_mm=orbit, orbit_expected_mm=expected,
         takes=n_o, primary_takes=n_p,
     )
+
+
+# ─────────────────────────────────────────────────────────────
+# Ambiguous reflexes: keep the readings the iris position agrees with
+# ─────────────────────────────────────────────────────────────
+
+def _readings(e: PhotoEye) -> List[Tuple[float, float, Optional[int]]]:
+    """(nasal, down, light arrangement) an eye's reflex could be; arrangement None = fits any."""
+    if e.reflex_nasal_mm is not None and e.reflex_down_mm is not None:
+        return [(float(e.reflex_nasal_mm), float(e.reflex_down_mm), None)]
+    return [(h.nasal_mm, h.down_mm, h.config) for h in e.reflex_hypotheses]
+
+
+def _hypothetical(o: PhotoObservation) -> bool:
+    return _ok(o) and any(o.eyes[e].reflex_nasal_mm is None and o.eyes[e].reflex_hypotheses
+                          for e in EYES if e in o.eyes)
+
+
+def _combos(o: PhotoObservation) -> List[PhotoObservation]:
+    """Copies of the photo with one reading per eye, both from the same arrangement of the lights."""
+    out = []
+    for (nR, dR, cR), (nL, dL, cL) in itertools.product(_readings(o.eyes["R"]), _readings(o.eyes["L"])):
+        if cR is not None and cL is not None and cR != cL:
+            continue                   # each eye read under a different arrangement of the lights
+        eyes = {"R": o.eyes["R"].model_copy(update={"reflex_nasal_mm": nR, "reflex_down_mm": dR}),
+                "L": o.eyes["L"].model_copy(update={"reflex_nasal_mm": nL, "reflex_down_mm": dL})}
+        out.append(o.model_copy(update={"eyes": eyes}))
+    return out
+
+
+def _agree(cells: List[CellDerivation], axis: str) -> bool:
+    """The readings agree on direction: none points the other way by more than its own error."""
+    vals = [getattr(c, axis) for c in cells]
+    best = vals[0]
+    return all(not (v.value * best.value < 0 and abs(v.value) > v.error and abs(best.value) > best.error)
+               for v in vals)
+
+
+def _spread(cells: List[CellDerivation], axis: str) -> float:
+    vals = [getattr(c, axis).value for c in cells]
+    return max(abs(v - vals[0]) for v in vals)
+
+
+def _orbit_miss(c: CellDerivation) -> float:
+    return abs(float(c.orbit_nasal_mm) - float(c.orbit_expected_mm))      # type: ignore[arg-type]
+
+
+def resolve_primary(primary: Optional[PhotoObservation], kb: PhotoKB
+                    ) -> Tuple[Optional[PhotoObservation], FixingEye, Tuple[float, float]]:
+    """
+    The primary photo with one reflex reading per eye, and its fixing eye.
+
+    When the spots fit more than one light model, every combination is read
+    and only those the iris position agrees with (and that leave a fixing eye
+    at kappa) are kept. They must agree on the direction of the deviation;
+    the one the iris position fits best is used, and how far the others move
+    κ is carried as an error term (kappa_choice_mm), and how far they move the
+    primary reading itself as the third value (H, V PD). Otherwise nothing is read.
+    """
+    if primary is None or not _hypothetical(primary):
+        return primary, fixing_eye(primary, kb), (0.0, 0.0)
+    kept = []
+    for c in _combos(primary):
+        fx = fixing_eye(c, kb)
+        if fx.kappa_mm is None:
+            continue
+        derived = cell(c, c, fx, kb, "primary")
+        if derived.status == "OK":
+            kept.append((_orbit_miss(derived), c, fx, derived))
+    if not kept:
+        return primary, FixingEye(refusal="ambiguous_reflex", detail=(
+            "More than one bright spot on the cornea (two lights, or a light and a reflection), and no reading of "
+            "them agrees with where the irises sit. Retake the straight-ahead photo with one light at the camera.")), \
+            (0.0, 0.0)
+    kept.sort(key=lambda k: k[0])
+    derived = [k[3] for k in kept]
+    if not (_agree(derived, "horizontal_pd") and _agree(derived, "vertical_pd")):
+        return primary, FixingEye(refusal="ambiguous_reflex", detail=(
+            f"More than one bright spot on the cornea, and {len(kept)} readings of them agree with the iris "
+            "position but point opposite ways. Retake the straight-ahead photo with one light at the camera.")), \
+            (0.0, 0.0)
+    _, chosen, fx, _ = kept[0]
+    kappas = [k[2].kappa_mm for k in kept]
+    spread = max(abs(float(k) - float(fx.kappa_mm)) for k in kappas)       # type: ignore[arg-type]
+    return chosen, fx.model_copy(update={
+        "kappa_choice_mm": spread,
+        "detail": fx.detail + (f" The spots fit {len(kept)} reading(s) that agree with the iris position; "
+                               "the closest was used, and the others' spread is in the error.")}), \
+        (_spread(derived, "horizontal_pd"), _spread(derived, "vertical_pd"))
+
+
+def resolved_cell(o: Optional[PhotoObservation], primary: Optional[PhotoObservation], fix: FixingEye,
+                  kb: PhotoKB, position: str) -> CellDerivation:
+    """cell(), choosing among an ambiguous photo's reflex readings the way resolve_primary does."""
+    if o is None or not _hypothetical(o) or fix.kappa_mm is None:
+        return cell(o, primary, fix, kb, position)
+    kept = [(c, d) for c, d in ((c, cell(c, primary, fix, kb, position)) for c in _combos(o)) if d.status == "OK"]
+    if not kept:
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="ambiguous_reflex")
+    kept.sort(key=lambda k: _orbit_miss(k[1]))
+    derived = [d for _, d in kept]
+    if not (_agree(derived, "horizontal_pd") and _agree(derived, "vertical_pd")):
+        return CellDerivation(position=position, status="INSUFFICIENT_DATA", reason="ambiguous_reflex")
+    return cell(kept[0][0], primary, fix, kb, position,
+                choice_pd=(_spread(derived, "horizontal_pd"), _spread(derived, "vertical_pd")))
 
 
 def _set_error(per_photo: float, observed: float, n: int) -> float:
@@ -542,7 +662,7 @@ def tilt(photos: Dict[str, PhotoObservation], primary: Optional[PhotoObservation
     for side in ("right", "left"):
         pos = f"tilt_{side}"
         o = photos.get(pos)
-        c = cell(o, primary, fix, kb, pos) if o is not None else None
+        c = resolved_cell(o, primary, fix, kb, pos) if o is not None else None
         if c is not None:
             cells.append(c)
             if c.status == "OK":
@@ -559,9 +679,11 @@ def tilt(photos: Dict[str, PhotoObservation], primary: Optional[PhotoObservation
 def measure_photos(photos: Dict[str, PhotoObservation], kb: PhotoKB
                    ) -> Tuple[ExamMeasurements, FixingEye, List[CellDerivation], List[GazeExcursion],
                               List[MuscleAction]]:
-    primary = photos.get("primary")
-    fix = fixing_eye(primary, kb)
-    cells = [cell(photos.get(p), primary, fix, kb, p) for p in PROTOCOL_POSITIONS["nine_gaze"]]
+    primary, fix, choice = resolve_primary(photos.get("primary"), kb)
+    if primary is not None:
+        photos = {**photos, "primary": primary}
+    cells = [cell(primary, primary, fix, kb, p, choice_pd=choice) if p == "primary" and fix.kappa_mm is not None
+             else resolved_cell(photos.get(p), primary, fix, kb, p) for p in PROTOCOL_POSITIONS["nine_gaze"]]
     grid = GazeGrid(protocol="nine_gaze", cells={
         c.position: (GazeCell(horizontal_pd=c.horizontal_pd, vertical_pd=c.vertical_pd, valid_frames=1)
                      if c.status == "OK" else GazeCell(status="INSUFFICIENT_DATA"))

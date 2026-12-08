@@ -91,11 +91,14 @@ def rescale_eye(eye: PhotoEye, ref_mm: float, iris_mm: float) -> PhotoEye:
     if f is None:
         return eye
     scale = ref_mm / f
-    upd: Dict[str, Optional[float]] = {}
+    upd: Dict[str, object] = {}
     if eye.mm_per_px is not None:
         k = scale / float(eye.mm_per_px)
         upd.update({name: _scaled(getattr(eye, name), k) for name in _EDGE_MM_FIELDS})
         upd["mm_per_px"] = scale
+        if eye.reflex_hypotheses:
+            upd["reflex_hypotheses"] = [h.model_copy(update={"nasal_mm": h.nasal_mm * k, "down_mm": h.down_mm * k})
+                                        for h in eye.reflex_hypotheses]
     if eye.landmark_radius_px and eye.landmark_radius_px > 0:
         k = scale / (iris_mm / (2.0 * eye.landmark_radius_px))
         upd.update({name: _scaled(getattr(eye, name), k) for name in _LANDMARK_MM_FIELDS})

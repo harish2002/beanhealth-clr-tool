@@ -45,7 +45,8 @@ PhotoStatus = Literal["OK", "REFUSED"]
 PhotoFlag = Literal[
     "face_found_after_padding",   # the face touched the photo edge; found on a padded copy
     "no_reflex_R", "no_reflex_L", # no corneal light reflex: no deviation from this photo
-    "ambiguous_reflex_R", "ambiguous_reflex_L",   # 2+ bright spots passed the filters → LOW confidence
+    "ambiguous_reflex_R", "ambiguous_reflex_L",   # the spots fit more than one light model → LOW, resolved by iris position or not read
+    "twin_light_reflex",          # two lights (twin flash): each eye's reflex is its pair's midpoint
     "small_iris",                 # iris radius below photo_min_iris_radius_px → LOW confidence
     "head_moved",                 # head yaw / pitch differs from the primary photo's
     "gaze_not_reached",           # the eyes moved less than photo_min_excursion_mm
@@ -53,6 +54,15 @@ PhotoFlag = Literal[
     "pupil_not_found_R", "pupil_not_found_L",
     "duplicate_photo",            # the same image as an earlier photo of this position — not averaged again
 ]
+
+
+class ReflexReading(Strict):
+    """One reading an eye's reflex could be (exam.photos.optics), in the PhotoEye's mm frame."""
+    point_px: Point
+    nasal_mm: float
+    down_mm: float
+    light: Literal["single", "twin"]
+    config: int = 0              # readings of the two eyes with the same config are one arrangement of the lights
 
 
 class PhotoEye(Strict):
@@ -69,6 +79,10 @@ class PhotoEye(Strict):
     mm_per_px: Optional[float] = None         # iris_diameter_mm / traced diameter
     reflex_nasal_mm: Optional[float] = None
     reflex_down_mm: Optional[float] = None
+    reflex_light: Optional[Literal["single", "twin"]] = None   # the light model the reflex was read under
+    # Every reading the reflex could be when the spots fit more than one light
+    # model (ambiguous_reflex); the measurement keeps the ones the iris position agrees with.
+    reflex_hypotheses: List[ReflexReading] = Field(default_factory=list)
     canthi_px: Tuple[Point, Point]            # (image-left, image-right)
     in_orbit_right_mm: Optional[float] = None
     in_orbit_up_mm: Optional[float] = None
@@ -177,8 +191,13 @@ class FixingEye(Strict):
     kappa_mm: Optional[float] = None
     detail: str
     # Set when no eye can be taken as fixing although both reflexes were found
-    # (light_not_at_camera): no deviation is read from any photo.
+    # (light_not_at_camera), or when the primary reflexes fit more than one
+    # light model and the iris position cannot tell which (ambiguous_reflex):
+    # no deviation is read from any photo.
     refusal: Optional[str] = None
+    # When the primary reflexes were ambiguous and resolved by the iris
+    # position: how far κ moves across the readings that agreed (mm, ≥ 0).
+    kappa_choice_mm: float = 0.0
 
 
 class Classification(Strict):

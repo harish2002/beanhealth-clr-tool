@@ -14,10 +14,12 @@ Per photo (head still, eyes on a target, light at the camera):
      small or low-contrast iris (a journal figure, a dim clinic photo)
      otherwise never clears it. The two irises must agree in size (a
      hidden edge otherwise).
-  3. Corneal light reflex, per eye: Module 3's percentile threshold and
-     3-way filter on a crop round the iris (the photo-upload route's
-     settings: a saved photo's reflex is small and dimmer than a live
-     torch's), then the intensity-weighted sub-pixel centroid.
+  3. Corneal light reflexes (exam.photos.optics): specular spots on each
+     cornea from a top-hat of the eye region, percentile threshold and the
+     3-way filter, then one light model for both eyes — one spot each, or a
+     twin-flash pair each (reflex = the pair's midpoint). Spots that fit more
+     than one model are kept as hypotheses (ambiguous_reflex) for the
+     measurement to test against the iris position.
   4. Millimetres from each eye's own iris diameter (KB iris_diameter_mm):
      the reflex offset from the iris centre in the head's frame, the iris
      centre's position against the eye's own canthi (eye-in-orbit), the
@@ -45,20 +47,16 @@ from exam.kb.schema import Eye
 from exam.landmarks.eye import LidAperture, find_pupil, lid_metrics, refine_reflex
 from exam.landmarks.extract import CANTHI, IRIS, LOWER_LID, UPPER_LID, aperture_for, face_landmarks
 from exam.landmarks.head_pose import head_pose
-from exam.photos.models import PhotoEye, PhotoFlag, PhotoObservation
+from exam.photos.models import PhotoEye, PhotoFlag, PhotoObservation, ReflexReading
+from exam.photos.optics import EyeReflex, EyeView, find_spots, highlight_level, resolve_lights
 from pipeline.module2_iris_edge import IrisEdgeFit, _accept, edge_image, fit_iris_edge
-from pipeline.module3_clr import _detect_clr_one_eye
-from utils.constants import CLR_MAX_DIST_IRIS_RADII_EDGE, IRIS_EDGE_MAX_RADIUS_MISMATCH
-from utils.exceptions import CLRError
+from utils.constants import IRIS_EDGE_MAX_RADIUS_MISMATCH
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTRACT_VERSION = "1.1.0"   # 1.1.0: per-eye contrast stretch before the iris-edge trace
+PHOTO_EXTRACT_VERSION = "1.2.0"   # 1.1.0: per-eye contrast stretch before the iris-edge trace;
+                                  # 1.2.0: reflexes from exam.photos.optics (top-hat, twin lights)
 
-# The photo-upload route's reflex settings (main.py /analyse-test): saved
-# photos show a smaller, dimmer reflex than a live torch bloom.
-UPLOAD_REFLEX = dict(min_area_ratio=0.0003, max_area_ratio=0.25, min_peak_brightness=180.0,
-                     max_dist_iris_radii=CLR_MAX_DIST_IRIS_RADII_EDGE)
 # Border padding tried when the face touches the photo edge (fraction of the side).
 PAD_RATIOS = (0.6, 1.0)
 _LABEL = {"R": "right", "L": "left"}
@@ -110,26 +108,6 @@ def _head_frame(dx: float, dy: float, roll_deg: float) -> Tuple[float, float]:
     return dx * math.cos(r) + dy * math.sin(r), -dx * math.sin(r) + dy * math.cos(r)
 
 
-def _reflex(rgb: np.ndarray, gray: np.ndarray, centre: Tuple[float, float], radius: float,
-            eye: str) -> Tuple[Optional[Tuple[float, float]], Optional[str], bool]:
-    """The reflex, why there is none, and whether more than one spot passed Module 3's filters."""
-    h, w = rgb.shape[:2]
-    half = math.floor(2 * radius + 0.5)
-    cx, cy = math.floor(centre[0] + 0.5), math.floor(centre[1] + 0.5)
-    x0, y0 = max(0, cx - half), max(0, cy - half)
-    x1, y1 = min(w, cx + half + 1), min(h, cy + half + 1)
-    crop = np.ascontiguousarray(rgb[y0:y1, x0:x1])
-    flags: List[str] = []
-    try:
-        (rx, ry), *_ = _detect_clr_one_eye(crop, radius, (centre[0] - x0, centre[1] - y0), _LABEL[eye],
-                                           flags, **UPLOAD_REFLEX)
-    except CLRError as e:
-        return None, e.code, False
-    fine = refine_reflex(gray, (rx + x0, ry + y0), radius)
-    ambiguous = any(f.startswith("ambiguous_reflex") for f in flags)
-    return (fine if fine is not None else (rx + x0, ry + y0)), None, ambiguous
-
-
 def _trace_edge(edge_gray: np.ndarray, hint: Tuple[float, float], hint_r: float) -> Optional[IrisEdgeFit]:
     """Module 2b's iris-edge trace on the eye's own region, linearly stretched to 0–255.
 
@@ -159,8 +137,9 @@ def _pts(points: np.ndarray, idx) -> List[Tuple[float, float]]:
     return [(float(points[i, 0]), float(points[i, 1])) for i in idx]
 
 
-def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
-         roll: float, iris_mm: float) -> Tuple[PhotoEye, EyeTrace, bool]:
+def _eye(gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
+         iris_mm: float) -> Tuple[PhotoEye, EyeTrace]:
+    """Iris, eye-in-orbit and lids of one eye; the reflex is added once both eyes are traced (_with_reflex)."""
     iris = points[list(IRIS[eye]), :2]
     hint = (float(iris[0, 0]), float(iris[0, 1]))
     hint_r = float(np.mean(np.hypot(*(iris[1:] - iris[0]).T)))
@@ -178,20 +157,12 @@ def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.nd
     why = _accept(fit, hint, hint_r)
     trace = EyeTrace(edge_points=fit.points if fit is not None else None)
     if why is not None or fit is None:
-        return PhotoEye(**base, edge_refusal=why), trace, False
+        return PhotoEye(**base, edge_refusal=why), trace
 
     centre, r = fit.centre, fit.radius
     mm = iris_mm / (2.0 * r)
     out: Dict[str, object] = dict(base, iris_centre_px=centre, iris_radius_px=r, edge_points=fit.n_points,
                                   edge_residual_px=fit.residual, mm_per_px=mm)
-
-    reflex, why_reflex, ambiguous = _reflex(rgb, gray, centre, r, eye)
-    out["reflex_px"], out["reflex_refusal"] = reflex, why_reflex
-    if reflex is not None:
-        x_head, y_head = _head_frame((reflex[0] - centre[0]) * mm, (reflex[1] - centre[1]) * mm, roll)
-        # The right eye's nose side is the patient's left = head-frame +x; the left eye's is −x.
-        out["reflex_nasal_mm"] = x_head if eye == "R" else -x_head
-        out["reflex_down_mm"] = y_head
 
     local = aperture.to_local(np.asarray([centre]))[0]
     out["in_orbit_right_mm"] = -float(local[0]) * mm    # canthal x points image-right = patient's left
@@ -203,10 +174,37 @@ def _eye(rgb: np.ndarray, gray: np.ndarray, edge_gray: np.ndarray, points: np.nd
         out["fissure_height_mm"] = lids.fissure_height_px * mm
     if lids.scleral_show_px is not None:
         out["scleral_show_mm"] = lids.scleral_show_px * mm
-    pupil = find_pupil(gray, circle, reflex)
+    return PhotoEye(**out), trace      # type: ignore[arg-type]
+
+
+def _offset_mm(e: PhotoEye, point: Tuple[float, float], eye: str, roll: float) -> Tuple[float, float]:
+    """A reflex position → (nasal, down) mm from the limbus centre in the head's frame."""
+    mm, (cx, cy) = float(e.mm_per_px), e.iris_centre_px                     # type: ignore[arg-type,misc]
+    x_head, y_head = _head_frame((point[0] - cx) * mm, (point[1] - cy) * mm, roll)
+    # The right eye's nose side is the patient's left = head-frame +x; the left eye's is −x.
+    return (x_head if eye == "R" else -x_head), y_head
+
+
+def _with_reflex(e: PhotoEye, eye: str, rx: EyeReflex, gray: np.ndarray, roll: float) -> PhotoEye:
+    """The eye with its reflex (or its reflex hypotheses) and the pupil found round it."""
+    upd: Dict[str, object] = {"reflex_px": rx.point, "reflex_light": rx.light}
+    if rx.point is not None:
+        upd["reflex_nasal_mm"], upd["reflex_down_mm"] = _offset_mm(e, rx.point, eye, roll)
+    elif rx.ambiguous and rx.hypotheses:
+        readings = []
+        for hyp in rx.hypotheses:
+            n, d = _offset_mm(e, hyp.point, eye, roll)
+            readings.append(ReflexReading(point_px=hyp.point, nasal_mm=n, down_mm=d, light=hyp.light,  # type: ignore[arg-type]
+                                          config=hyp.config))
+        upd["reflex_hypotheses"] = readings
+    else:
+        upd["reflex_refusal"] = rx.refusal or "no_reflex"
+    circle = Ellipse(centre_px=e.iris_centre_px, semi_major_px=e.iris_radius_px,   # type: ignore[arg-type]
+                     semi_minor_px=e.iris_radius_px, angle_deg=0.0)                 # type: ignore[arg-type]
+    pupil = find_pupil(gray, circle, rx.point or (rx.hypotheses[0].point if rx.hypotheses else None))
     if pupil is not None:
-        out["pupil_px"], out["pupil_diameter_mm"] = pupil[0], pupil[1] * mm
-    return PhotoEye(**out), trace, ambiguous      # type: ignore[arg-type]
+        upd["pupil_px"], upd["pupil_diameter_mm"] = pupil[0], pupil[1] * float(e.mm_per_px)  # type: ignore[arg-type]
+    return e.model_copy(update=upd)
 
 
 def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = None
@@ -231,9 +229,8 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
     roll = _roll_deg(points)
     trace = PhotoTrace()
     eyes: Dict[Eye, PhotoEye] = {}
-    ambiguous: Dict[str, bool] = {}
     for eye in ("R", "L"):
-        eyes[eye], trace.eyes[eye], ambiguous[eye] = _eye(rgb, gray, edge_gray, points, eye, roll, iris_mm)  # type: ignore[index]
+        eyes[eye], trace.eyes[eye] = _eye(gray, edge_gray, points, eye, iris_mm)        # type: ignore[index]
     pose = head_pose(points)
     common = dict(position=position, width_px=w, height_px=h, head_pose=pose, roll_deg=roll, eyes=eyes)
 
@@ -251,12 +248,28 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
                                                 "iris edge is hidden, so neither centre can be trusted."),
                                 flags=flags), trace
 
+    # Reflexes: specular spots per cornea, then one light model for both eyes.
+    highlight = highlight_level(gray)
+    spots, why_none, views = {}, {}, {}
     for e in ("R", "L"):
-        if eyes[e].reflex_px is None:                                         # type: ignore[index]
-            flags.append(f"no_reflex_{e}")                                    # type: ignore[arg-type]
-        elif ambiguous[e]:
-            # More than one bright spot passed: which is the camera light's is a guess.
+        eye_e = eyes[e]                                                       # type: ignore[index]
+        views[e] = EyeView(gray=gray, centre=eye_e.iris_centre_px, radius=float(eye_e.iris_radius_px),  # type: ignore[arg-type]
+                           mm_per_px=float(eye_e.mm_per_px), highlight=highlight,                         # type: ignore[arg-type]
+                           inside_lids=aperture_for(points, e).contains)       # type: ignore[arg-type]
+        spots[e], why_none[e] = find_spots(gray, views[e].centre, views[e].radius, highlight, views[e].inside_lids)
+    lights = resolve_lights(spots, views)
+    for e in ("R", "L"):
+        if lights[e].point is None and not lights[e].ambiguous and lights[e].refusal is None:
+            lights[e].refusal = why_none[e]
+        eyes[e] = _with_reflex(eyes[e], e, lights[e], gray, roll)                          # type: ignore[index]
+    if all(lights[e].light == "twin" for e in ("R", "L")):
+        flags.append("twin_light_reflex")
+    for e in ("R", "L"):
+        if lights[e].ambiguous:
+            # The spots fit more than one light model: which spot is the camera light's is not known here.
             flags.append(f"ambiguous_reflex_{e}")                             # type: ignore[arg-type]
+        elif eyes[e].reflex_px is None:                                       # type: ignore[index]
+            flags.append(f"no_reflex_{e}")                                    # type: ignore[arg-type]
         if eyes[e].pupil_diameter_mm is None:                                 # type: ignore[index]
             flags.append(f"pupil_not_found_{e}")                              # type: ignore[arg-type]
     if min(r_r, r_l) < float(kb.scalar("photo_min_iris_radius_px").value):    # type: ignore[arg-type,type-var]

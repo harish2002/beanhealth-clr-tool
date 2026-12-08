@@ -551,3 +551,50 @@ class TestEdgeStretch:
     def test_flat_region_gives_no_edge(self):
         from exam.photos.extract import _trace_edge
         assert _trace_edge(np.full((80, 80), 100, np.uint8), (40.0, 40.0), 10.0) is None
+
+
+def ambiguous_primary(obs: Dict[str, PhotoObservation], wrong: Tuple[float, float]) -> Dict[str, PhotoObservation]:
+    """The primary photo's reflexes as two light arrangements: config 0 the true one, config 1 = (R, L) nasal mm."""
+    from exam.photos.models import ReflexReading
+    p = obs["primary"]
+    eyes = {}
+    for e, n_wrong in zip("RL", wrong):
+        t = p.eyes[e]
+        hyps = [ReflexReading(point_px=(0.0, 0.0), nasal_mm=t.reflex_nasal_mm, down_mm=t.reflex_down_mm, light="single", config=0),
+                ReflexReading(point_px=(1.0, 0.0), nasal_mm=n_wrong, down_mm=t.reflex_down_mm, light="single", config=1)]
+        eyes[e] = t.model_copy(update={"reflex_nasal_mm": None, "reflex_down_mm": None, "reflex_px": None,
+                                       "reflex_hypotheses": hyps})
+    return {**obs, "primary": p.model_copy(update={"eyes": eyes, "flags": ["ambiguous_reflex_R", "ambiguous_reflex_L"]})}
+
+
+class TestAmbiguousReflexes:
+    """Two lights on the cornea (a twin flash, a lamp): read only what the iris position agrees with."""
+
+    def test_iris_position_picks_the_true_light(self, kb, pkb):
+        """A left exotropia whose second light would read as a large esotropia: the irises say exo."""
+        obs = ambiguous_primary(photos(pkb, left_exo_20), wrong=(KAPPA, -4.0))
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        primary = cells[0]
+        assert fix.eye == "R" and primary.status == "OK"
+        assert primary.horizontal_pd.value == pytest.approx(-20, abs=1.0)
+        assert primary.confidence == "LOW"
+        assert engine.referral.decision != "REFER"
+
+    def test_opposite_readings_the_iris_cannot_split_are_not_read(self, kb, pkb):
+        """Both arrangements fit the iris position but point opposite ways: no deviation, no type named."""
+        obs = ambiguous_primary(photos(pkb, ortho), wrong=(KAPPA, KAPPA + 0.25))
+        obs = {**obs, "primary": obs["primary"].model_copy(update={"eyes": {
+            e: o.model_copy(update={"reflex_hypotheses": [
+                o.reflex_hypotheses[0].model_copy(update={"nasal_mm": KAPPA + (0.0 if e == "R" else -0.25)}),
+                o.reflex_hypotheses[1]]}) for e, o in obs["primary"].eyes.items()}})}
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        assert fix.refusal == "ambiguous_reflex" and fix.kappa_mm is None
+        assert all(c.status == "INSUFFICIENT_DATA" for c in cells)
+
+    def test_choice_spread_is_an_error_term(self, kb, pkb):
+        """Two arrangements that agree in direction: the closer one is read, the other's distance is in the error."""
+        obs = ambiguous_primary(photos(pkb, left_exo_20), wrong=(KAPPA, KAPPA + 1.2))
+        m, fix, cells, exc, actions, engine = run(kb, pkb, obs)
+        primary = cells[0]
+        assert primary.status == "OK" and primary.horizontal_pd.value < 0
+        assert "reflex_choice" in primary.error_terms_pd and primary.error_terms_pd["reflex_choice"] > 0

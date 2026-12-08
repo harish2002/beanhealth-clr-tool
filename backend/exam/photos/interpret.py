@@ -53,6 +53,18 @@ def _severity(kb: KnowledgeBase, degrees: float) -> str:
     return "NORMAL"
 
 
+def _rules_out_squint(kb: KnowledgeBase, h: Optional[Measured], v: Optional[Measured]) -> bool:
+    """Every read axis stays below the mild-severity bound even at value ± k × error."""
+    k = float(kb.scalar("decision_margin_k").value)                         # type: ignore[arg-type]
+    bound = {s.id: float(s.value) for s in kb.screening.severity_thresholds}["severity_mild_deg"]  # type: ignore[arg-type]
+    return all(abs(pd_to_degrees(abs(x.value) + k * x.error)) < bound for x in (h, v) if x is not None)
+
+
+def _reading(h: Optional[Measured], v: Optional[Measured]) -> str:
+    parts = [f"{name} {x.value:+.0f} ± {x.error:.0f} PD" for name, x in (("horizontal", h), ("vertical", v)) if x is not None]
+    return ", ".join(parts)
+
+
 def _icd(kb: KnowledgeBase, condition: str) -> Optional[str]:
     for e in kb.screening.icd10:
         if e.value.condition == condition:
@@ -113,8 +125,13 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
     primary_read = h is not None or v is not None
     if parts:
         deviation_type = " with ".join(parts)
-    elif primary_read:
+    elif primary_read and _rules_out_squint(kb, h, v):
         deviation_type = "No manifest deviation measured in primary gaze"
+    elif primary_read:
+        # Not distinguishable from zero, yet the error is wide enough to hide a squint:
+        # "no deviation" would reassure on a reading that cannot.
+        deviation_type = ("Undetermined — the straight-ahead reading is within its measurement error "
+                          f"({_reading(h, v)}); retake for a closer reading")
     else:
         deviation_type = "Not measured — the straight-ahead photo gave no reading"
 

@@ -63,6 +63,10 @@ def _both(t: PhotoObservation, get: Callable[[PhotoEye], Optional[float]]) -> bo
     return all(e in t.eyes and get(t.eyes[e]) is not None for e in EYES)      # type: ignore[index]
 
 
+def _hypotheses(t: PhotoObservation) -> bool:
+    return any(t.eyes[e].reflex_hypotheses for e in EYES if e in t.eyes)                     # type: ignore[index]
+
+
 def _ambiguous(t: PhotoObservation) -> bool:
     return any(f.startswith("ambiguous_reflex") for f in t.flags)
 
@@ -103,6 +107,7 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
         if reflex:
             upd["reflex_nasal_mm"] = _mean([t.eyes[e].reflex_nasal_mm for t in reflex])   # type: ignore[index]
             upd["reflex_down_mm"] = _mean([t.eyes[e].reflex_down_mm for t in reflex])     # type: ignore[index]
+            upd["reflex_hypotheses"] = []          # readings were averaged: the hypotheses of one photo no longer apply
         if orbit:
             upd["in_orbit_right_mm"] = _mean([t.eyes[e].in_orbit_right_mm for t in orbit])  # type: ignore[index]
             upd["in_orbit_up_mm"] = _mean([t.eyes[e].in_orbit_up_mm for t in orbit])        # type: ignore[index]
@@ -142,7 +147,9 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
     # Flags: the union over the photos used, re-deciding the reflex ones from what was averaged.
     flags = [f for t in source for f in t.flags if not f.startswith(("no_reflex", "ambiguous_reflex"))]
     for e in EYES:
-        if not reflex:
+        if not reflex and _hypotheses(base):
+            flags += [f for f in base.flags if f == f"ambiguous_reflex_{e}"]
+        elif not reflex:
             flags += [f for t in source for f in t.flags if f == f"no_reflex_{e}"]
         elif any(f"ambiguous_reflex_{e}" in t.flags for t in reflex):
             flags.append(f"ambiguous_reflex_{e}")
@@ -153,7 +160,8 @@ def fuse_takes(takes: List[PhotoObservation]) -> PhotoObservation:
         "roll_deg": _mean([t.roll_deg for t in source]) if source else base.roll_deg,
         "flags": list(dict.fromkeys(flags)),
         "take": 1,
-        "takes": len(reflex) if reflex else len(ok),
+        # Reflex hypotheses (ambiguous photos only) come from one photo, never an average.
+        "takes": len(reflex) if reflex else (1 if ok and _hypotheses(base) else len(ok)),
         "orbit_takes": len(orbit) if orbit else len(ok),
         "landmark_takes": len(landmark) if landmark else len(with_eyes),
         "scatter_mm": scatter,
