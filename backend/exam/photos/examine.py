@@ -38,12 +38,15 @@ from exam.photos.measure import (
     measure_photos,
 )
 from exam.models import Measured
+from exam.photos.scale import rescale_to_primary
 from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, PhotoExamResult, PhotoObservation, PhotoResult,
                                  StepImages)
 from utils.constants import FULL_RES_MAX_DIMENSION
 from utils.image_utils import downscale_if_needed
 
-PHOTO_EXAM_VERSION = "1.1.0"
+# 1.2.0: every photo read at the straight-ahead mm scale (exam.photos.scale) —
+# the traced iris shrinks in eccentric gaze and inflated their mm readings.
+PHOTO_EXAM_VERSION = "1.2.0"
 # Photos averaged per position at most (engineering limit: upload size and time).
 MAX_PHOTOS_PER_POSITION = 3
 
@@ -132,6 +135,7 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
             o, t = extract_photo(img, pos, kb)
             raw[pos].append(o.model_copy(update={"take": i + 1}))
             traces[pos].append(t)
+    raw = rescale_to_primary(raw, float(kb.scalar("iris_diameter_mm").value))
     obs = {pos: fuse_takes(takes) for pos, takes in raw.items()}
 
     if composite is not None and mirrored(_side_votes(obs)):
