@@ -793,3 +793,51 @@ class TestCoverPhotos:
             pytest.skip("reference photo not readable here")
         o, _ = extract_photo(img, "cover_R", kb)
         assert o.status == "REFUSED" and o.refusal == "covered_eye_visible"
+
+
+# ─────────────────────────────────────────────────────────────
+# Head posture (habitual, against the straightened straight-ahead photo)
+# ─────────────────────────────────────────────────────────────
+
+def posture_photo(obs: Dict[str, PhotoObservation], yaw: float, pitch: float, roll: float,
+                  primary_pose=(0.0, 0.0, 0.0)) -> Dict[str, PhotoObservation]:
+    """The patient's own posture as a head_posture photo; the primary photo's pose is primary_pose."""
+    py, pp, pr = primary_pose
+    primary = obs["primary"].model_copy(update={"head_pose": HeadPose(yaw_deg=py, pitch_deg=pp, roll_deg=pr)})
+    posture = obs["primary"].model_copy(update={"position": "head_posture",
+                                                "head_pose": HeadPose(yaw_deg=yaw, pitch_deg=pitch, roll_deg=roll)})
+    return {**obs, "primary": primary, "head_posture": posture}
+
+
+class TestHeadPosture:
+
+    def test_face_turn_and_tilt_are_read_against_straight_ahead(self, kb, pkb):
+        from exam.photos.measure import head_posture
+        obs = posture_photo(photos(pkb, ortho), yaw=-14.0, pitch=1.0, roll=9.0, primary_pose=(2.0, 6.0, 1.0))
+        hp = head_posture(apply_label_checks(obs, pkb), pkb)
+        assert hp.status == "OK"
+        assert hp.face_turn_deg.value == pytest.approx(-16.0)       # toward the patient's left
+        assert hp.head_tilt_deg.value == pytest.approx(8.0)         # toward the right shoulder
+        assert hp.chin_deg.value == pytest.approx(-5.0)             # the mesh's pitch offset cancels
+        assert hp.face_turn_deg.error == pytest.approx(pkb.head_pose_deg)
+        assert hp.beyond_error == ["face_turn", "head_tilt"]        # 5° chin is within 2 × 2.5°
+        assert "face turned 16°" in hp.summary and "patient's left" in hp.summary and "right shoulder" in hp.summary
+
+    def test_straight_posture_is_within_error(self, kb, pkb):
+        from exam.photos.measure import head_posture
+        hp = head_posture(posture_photo(photos(pkb, ortho), 1.0, -2.0, 0.5), pkb)
+        assert hp.beyond_error == [] and "within measurement error" in hp.summary
+
+    def test_posture_photo_is_not_flagged_head_moved(self, kb, pkb):
+        obs = apply_label_checks(posture_photo(photos(pkb, ortho), 20.0, 0.0, 0.0), pkb)
+        assert "head_moved" not in obs["head_posture"].flags
+
+    def test_without_primary_it_is_not_measured(self, pkb):
+        from exam.photos.measure import head_posture
+        obs = posture_photo(photos(pkb, ortho), 10.0, 0.0, 0.0)
+        hp = head_posture({"head_posture": obs["head_posture"]}, pkb)
+        assert hp.status == "NOT_MEASURED" and hp.reason == "no_straight_ahead_photo"
+
+    def test_no_posture_photo_gives_none(self, pkb):
+        from exam.photos.measure import head_posture
+        assert head_posture(photos(pkb, ortho), pkb) is None

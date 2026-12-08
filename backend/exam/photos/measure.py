@@ -103,17 +103,19 @@ from exam.models import (
 )
 from exam.photos.models import (
     GAZE_DIRECTION,
+    POSTURE_POSITION,
     CellDerivation,
     EyeExcursion,
     EyeKappa,
     FixingEye,
+    HeadPosture,
     GazeExcursion,
     MuscleAction,
     PhotoEye,
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.4.0"   # 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
+PHOTO_MEASUREMENT_VERSION = "1.5.0"   # 1.5.0: head posture against the straight-ahead photo; 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -148,6 +150,7 @@ class PhotoKB:
         self.head_still_deg = v("photo_head_still_tolerance_deg")
         self.min_excursion_mm = v("photo_min_excursion_mm")
         self.lid_mm = v("photo_lid_error_mm")
+        self.head_pose_deg = v("head_pose_excursion_error_deg")
         self.iris_mm = v("iris_diameter_mm")
         self.k = v("decision_margin_k")
         self.limit = kb.threshold("duction_limit_fraction").value
@@ -337,6 +340,47 @@ def with_eye_kappas(fix: FixingEye, photos: Dict[str, PhotoObservation], kb: Pho
         + said(f"Horizontal difference ({eye_word[D]} − {eye_word[F]})", h_meas, h_err, h, h_e, h_over) + "; "
         + said("vertical difference (right − left)", v_meas, v_err, v, v_e, v_over) + ".")
     return fix.model_copy(update=upd)
+
+
+# ─────────────────────────────────────────────────────────────
+# Head posture
+# ─────────────────────────────────────────────────────────────
+
+def head_posture(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Optional[HeadPosture]:
+    """The head-posture photo's yaw, roll and pitch minus the straight-ahead photo's, ± the KB head-rotation error."""
+    o = photos.get(POSTURE_POSITION)
+    if o is None:
+        return None
+    primary = photos.get("primary")
+    if o.head_pose is None:
+        return HeadPosture(status="NOT_MEASURED", reason="no_face",
+                           summary="Head posture not measured: no face was found in the head-posture photo.")
+    if primary is None or primary.head_pose is None:
+        return HeadPosture(status="NOT_MEASURED", reason="no_straight_ahead_photo",
+                           summary="Head posture not measured: it is read against the straight-ahead photo, "
+                                   "which has no face reading.")
+    err = kb.head_pose_deg
+    parts = {
+        "face_turn": o.head_pose.yaw_deg - primary.head_pose.yaw_deg,
+        "head_tilt": o.head_pose.roll_deg - primary.head_pose.roll_deg,
+        "chin": o.head_pose.pitch_deg - primary.head_pose.pitch_deg,
+    }
+    m = {k: Measured(value=v, error=err, confidence="MODERATE") for k, v in parts.items()}
+    beyond = [k for k, v in parts.items() if abs(v) > kb.k * err]
+
+    def words(k: str, v: float) -> str:
+        a = f"{abs(v):.0f}° ± {err:.1f}°"
+        if k == "face_turn":
+            return f"face turned {a} to the patient's {'right' if v > 0 else 'left'}"
+        if k == "head_tilt":
+            return f"head tilted {a} toward the {'right' if v > 0 else 'left'} shoulder"
+        return f"chin {'up' if v > 0 else 'down'} {a}"
+
+    found = [words(k, parts[k]) for k in beyond]
+    summary = ("Head posture, against the straight-ahead photo: " + "; ".join(found) + "." if found else
+               f"Head posture within measurement error of the straight-ahead photo (±{kb.k * err:.0f}° on each axis).")
+    return HeadPosture(status="OK", face_turn_deg=m["face_turn"], head_tilt_deg=m["head_tilt"], chin_deg=m["chin"],
+                       beyond_error=beyond, summary=summary, takes=max(o.takes, 1))
 
 
 # ─────────────────────────────────────────────────────────────
@@ -874,7 +918,9 @@ def apply_label_checks(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Dict
         # Any photo with a face is checked: its eye movement may still be read from the face mesh.
         if o.eyes and primary is not None and primary.eyes and pos != "primary":
             change = head_change_deg(o, primary)                          # type: ignore[arg-type]
-            if change is not None and change > kb.head_still_deg and not pos.startswith("tilt"):
+            # Tilt and head-posture photos move the head on purpose.
+            if change is not None and change > kb.head_still_deg and not pos.startswith("tilt") \
+                    and pos != POSTURE_POSITION:
                 extra.append("head_moved")
         out[pos] = o.model_copy(update={"flags": list(dict.fromkeys([*o.flags, *extra]))}) if extra else o
     return out

@@ -36,7 +36,10 @@ TILT_POSITIONS: Tuple[str, ...] = ("tilt_right", "tilt_left")
 # fixes with both open). Named by the COVERED eye: cover_R = right eye covered.
 COVER_POSITIONS: Tuple[str, ...] = ("cover_R", "cover_L")
 COVERED: Dict[str, Eye] = {"cover_R": "R", "cover_L": "L"}
-ALL_POSITIONS: Tuple[str, ...] = GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS
+# The patient's own head posture: taken BEFORE the head is straightened for
+# the straight-ahead photo, the patient looking at the light as they please.
+POSTURE_POSITION = "head_posture"
+ALL_POSITIONS: Tuple[str, ...] = GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS + (POSTURE_POSITION,)
 
 
 def reflex_eyes(position: str) -> Tuple[Eye, ...]:
@@ -211,6 +214,24 @@ class EyeKappa(Strict):
     takes: int = 0
 
 
+class HeadPosture(Strict):
+    """
+    The patient's own head posture against the straight-ahead photo (head
+    straightened to face the camera): the face mesh's constant offset cancels
+    between the two photos, so the error is the KB head-rotation error.
+    Measured, not interpreted: whether it compensates for an eye movement
+    problem is not decided here.
+    """
+    status: Literal["OK", "NOT_MEASURED"]
+    reason: Optional[str] = None              # no_face, no_straight_ahead_photo
+    face_turn_deg: Optional[Measured] = None  # + = face turned toward the patient's right
+    head_tilt_deg: Optional[Measured] = None  # + = head tilted toward the patient's right shoulder
+    chin_deg: Optional[Measured] = None       # + = chin up
+    beyond_error: List[str] = Field(default_factory=list)   # face_turn / head_tilt / chin past k × error
+    summary: str = ""
+    takes: int = 0
+
+
 class FixingEye(Strict):
     eye: Optional[Eye] = None
     kappa_mm: Optional[float] = None
@@ -290,6 +311,7 @@ class PhotoExamResult(Strict):
     positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
     layout_note: Optional[str] = None         # how a composite was split / re-oriented
     fixing_eye: FixingEye
+    head_posture: Optional[HeadPosture] = None
     cells: List[CellDerivation]
     excursions: List[GazeExcursion]
     muscle_actions: List[MuscleAction]
