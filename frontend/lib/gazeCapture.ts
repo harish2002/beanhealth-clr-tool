@@ -35,6 +35,11 @@ export const NINE_ORDER: NineGazePosition[] = [
 ];
 export const FIVE_ORDER: NineGazePosition[] = ["primary", "right", "left", "up", "down"];
 export const TILT_ORDER: NineGazePosition[] = ["tilt_right", "tilt_left"];
+/** Monocular fixation, named by the covered eye: each photo measures the OPEN eye's own kappa. */
+export const COVER_ORDER: NineGazePosition[] = ["cover_L", "cover_R"];
+/** The covered eye of a cover position (null for every other position). */
+export const coveredEye = (p: NineGazePosition): ExamEye | null =>
+  p === "cover_R" ? "R" : p === "cover_L" ? "L" : null;
 
 export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
   nine: "Nine gaze positions",
@@ -42,12 +47,14 @@ export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
   custom: "Custom",
 };
 
-/** The capture order for a protocol, with the head tilts appended when asked. */
-export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePosition[] = []): NineGazePosition[] {
+/** The capture order for a protocol, with the head tilts and cover photos appended when asked. */
+export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePosition[] = [],
+                             covers = false): NineGazePosition[] {
   const base = id === "nine" ? NINE_ORDER : id === "five" ? FIVE_ORDER
     : NINE_ORDER.filter((p) => p === "primary" || custom.includes(p));
   const withTilts = tilts || (id === "custom" && custom.some((p) => p.startsWith("tilt_")));
-  return withTilts ? [...base, ...TILT_ORDER] : base;
+  const withCovers = covers || (id === "custom" && custom.some((p) => p.startsWith("cover_")));
+  return [...base, ...(withTilts ? TILT_ORDER : []), ...(withCovers ? COVER_ORDER : [])];
 }
 
 // ── Thresholds (interface, see the header) ──────────────────────────────────
@@ -129,7 +136,7 @@ export function gazeShift(ref: CaptureRef, now: Record<ExamEye, EyeGeometry>, po
 
 // ── Checks ──────────────────────────────────────────────────────────────────
 
-export type CheckId = "face" | "size" | "head" | "gaze" | "reflex";
+export type CheckId = "face" | "size" | "head" | "gaze" | "cover" | "reflex";
 
 export interface Check {
   id: CheckId;
@@ -139,7 +146,7 @@ export interface Check {
 }
 
 export const CHECK_LABEL: Record<CheckId, string> = {
-  face: "Face", size: "Distance", head: "Head", gaze: "Eyes", reflex: "Light reflex",
+  face: "Face", size: "Distance", head: "Head", gaze: "Eyes", cover: "Eye covered", reflex: "Light reflex",
 };
 
 export interface FrameState {
@@ -170,11 +177,14 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
     return checks;
   }
   add("face", true, null);
-  const r = Math.min(f.eyes.R.radius, f.eyes.L.radius);
+  const covered = coveredEye(position);
+  const open: ExamEye | null = covered === "R" ? "L" : covered === "L" ? "R" : null;
+  // A cover photo is sized on the open eye only (the face mesh still places the covered one).
+  const r = open ? f.eyes[open].radius : Math.min(f.eyes.R.radius, f.eyes.L.radius);
   add("size", r >= MIN_IRIS_PX, "Move the phone closer to the eyes");
 
   const p = f.pose;
-  if (position === "primary") {
+  if (position === "primary" || covered) {
     const ok = Math.abs(p.yaw_deg) <= FACING_TOLERANCE_DEG && Math.abs(p.pitch_deg) <= FACING_TOLERANCE_DEG;
     add("head", ok, Math.abs(p.yaw_deg) > Math.abs(p.pitch_deg)
       ? "Turn the head to face the camera" : "Level the chin with the camera");
@@ -198,6 +208,13 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
       ? "The eyes moved the other way" : `Ask the patient to look ${words(position)} — further`);
   }
 
+  if (f.reflex && covered && open) {
+    const side = (e: ExamEye) => (e === "R" ? "right" : "left");
+    // The covered eye must show no light: otherwise both eyes see the light and the open one need not be fixing.
+    add("cover", !f.reflex[covered], `Cover the ${side(covered)} eye fully — a hand or card over it`);
+    add("reflex", f.reflex[open], `No light reflex in the ${side(open)} eye — it looks at the light, torch on`);
+    return checks;
+  }
   if (f.reflex) {
     const both = f.reflex.R && f.reflex.L;
     add("reflex", both, f.reflex.R || f.reflex.L
@@ -215,6 +232,8 @@ export function promptFor(position: NineGazePosition): { title: string; sub: str
     case "primary": return { title: "Look straight at the light", sub: "Head facing the camera, chin level" };
     case "tilt_right": return { title: "Tilt the head to the right shoulder", sub: "Eyes stay on the light" };
     case "tilt_left": return { title: "Tilt the head to the left shoulder", sub: "Eyes stay on the light" };
+    case "cover_L": return { title: "Cover the LEFT eye", sub: "The right eye looks at the light" };
+    case "cover_R": return { title: "Cover the RIGHT eye", sub: "The left eye looks at the light" };
     default: return { title: `Look ${words(position)}`, sub: "Head still — move the eyes only" };
   }
 }

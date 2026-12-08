@@ -31,7 +31,7 @@ import { detectReflex, rgbaToGray } from "@/lib/eyeVision";
 import { ExamVoice } from "@/lib/examVoice";
 import { EXAMINER_GRID, POSITION_ARROW, POSITION_LABEL } from "@/lib/nineGaze";
 import {
-  GAZE_VECTOR, HOLD_MS, allOk, eyeGeometry, eyeStrip, faceBox, frameChecks, promptFor,
+  COVER_ORDER, GAZE_VECTOR, HOLD_MS, TILT_ORDER, allOk, coveredEye, eyeGeometry, eyeStrip, faceBox, frameChecks, promptFor,
 } from "@/lib/gazeCapture";
 import type { CaptureRef, Check, EyeGeometry, V3 } from "@/lib/gazeCapture";
 import type { ExamEye, ExamHeadPose, NineGazePosition } from "@/lib/types";
@@ -213,9 +213,21 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
     }
     g.restore();
 
-    // Irises, centres, reflexes.
+    // Irises, centres, reflexes. In a cover photo the covered eye gets a dashed
+    // ring: it should show no reflex, and its iris is not read.
+    const covered = coveredEye(order[idxRef.current] ?? "primary");
     for (const e of EYES) {
       const ey = eyes[e];
+      if (e === covered) {
+        g.setLineDash([5, 5]);
+        g.strokeStyle = reflexRef.current[e]?.ok ? C.aim : C.wait;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(X(ey.centre[0]), Y(ey.centre[1]), ey.radius * s * 1.6, 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+        continue;
+      }
       g.strokeStyle = C.iris;
       g.lineWidth = 2;
       g.beginPath();
@@ -480,9 +492,9 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
                   );
                 })}
               </div>
-              {order.some((p) => p.startsWith("tilt_")) && (
-                <div className="flex gap-1 mt-1 justify-center">
-                  {(["tilt_right", "tilt_left"] as NineGazePosition[]).map((p) => (
+              {[TILT_ORDER, COVER_ORDER].filter((g) => g.some((p) => order.includes(p))).map((group) => (
+                <div key={group[0]} className="flex gap-1 mt-1 justify-center">
+                  {group.map((p) => (
                     <button key={p} type="button" onClick={() => retake(p)} title={POSITION_LABEL[p]}
                             className={`w-[46px] h-5 rounded text-[10px] ${p === position ? "bg-amber-400 text-black font-bold"
                               : (shots[p]?.length ?? 0) >= takes ? "bg-teal-400/90 text-black" : "bg-white/15"}`}>
@@ -490,7 +502,7 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
                     </button>
                   ))}
                 </div>
-              )}
+              ))}
             </div>
             {live.fps !== null && <p className="absolute bottom-2 left-3 text-[10px] text-white/40 tabular">{live.fps.toFixed(0)} fps</p>}
             {error && <p role="alert" className="absolute inset-x-4 top-4 rounded-lg bg-red-600/90 px-3 py-2 text-[13px]">{error}</p>}
@@ -547,11 +559,11 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
           <div className="grid grid-cols-3 gap-1.5 max-w-xl mx-auto">
             {EXAMINER_GRID.flat().map((p) => <ReviewCell key={p} pos={p} shots={shots[p]} inOrder={order.includes(p)} onRetake={() => retake(p)} />)}
           </div>
-          {order.some((p) => p.startsWith("tilt_")) && (
-            <div className="grid grid-cols-2 gap-1.5 max-w-xl mx-auto mt-1.5">
-              {(["tilt_right", "tilt_left"] as NineGazePosition[]).map((p) => <ReviewCell key={p} pos={p} shots={shots[p]} inOrder onRetake={() => retake(p)} />)}
+          {[TILT_ORDER, COVER_ORDER].filter((g) => g.some((p) => order.includes(p))).map((group) => (
+            <div key={group[0]} className="grid grid-cols-2 gap-1.5 max-w-xl mx-auto mt-1.5">
+              {group.map((p) => <ReviewCell key={p} pos={p} shots={shots[p]} inOrder onRetake={() => retake(p)} />)}
             </div>
-          )}
+          ))}
           <div className="max-w-xl mx-auto flex gap-2 mt-4">
             <button type="button" className="flex-1 h-11 rounded-xl bg-white/10 text-[14px]" onClick={() => setPhase("capture")}>Back to camera</button>
             <button type="button" disabled={!shots.primary?.length} onClick={() => onDone(shots)}

@@ -519,7 +519,8 @@ export interface ExamResult {
 // ─── Nine-photo examination (POST /exam/photos/analyse) ──────────────────────
 // Head still, eyes move. "right" = the patient looks to THEIR right.
 
-export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left";
+// cover_R / cover_L: one eye covered (named by the covered eye), the other looking at the light.
+export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L";
 
 export interface NineMeasured extends ExamMeasured { shared?: Record<string, number> }
 
@@ -581,6 +582,8 @@ export interface NineCell {
   d_right_mm:         number | null;
   d_left_mm:          number | null;
   kappa_mm:           number | null;
+  kappa_difference_mm?:   number | null;   // Δκ = other eye's κ − fixing eye's (cover photos); 0 when assumed
+  kappa_difference_v_mm?: number | null;   // Δδ = δR − δL
   horizontal_mm:      number | null;
   vertical_mm:        number | null;
   horizontal_pd:      NineMeasured | null;   // + = eso, − = exo
@@ -670,11 +673,33 @@ export interface NineEngineResult extends Omit<ExamEngineResult, "findings"> {
   findings: NineFinding[];
 }
 
+/** One eye's own kappa from the photo with its fellow eye covered (monocular fixation). */
+export interface NineEyeKappa {
+  eye:       ExamEye;
+  position:  NineGazePosition;            // cover_L for the right eye
+  status:    "OK" | "NOT_MEASURED";
+  reason:    string | null;
+  nasal_mm:  NineMeasured | null;
+  down_mm:   NineMeasured | null;
+  takes:     number;
+}
+
+export interface NineFixingEye {
+  eye:      ExamEye | null;
+  kappa_mm: number | null;
+  detail:   string;
+  refusal:  string | null;
+  eye_kappa?:               Partial<Record<ExamEye, NineEyeKappa>>;
+  kappa_difference_h?:      NineMeasured | null;
+  kappa_difference_v?:      NineMeasured | null;
+  kappa_difference_detail?: string | null;
+}
+
 export interface NineGazeResult {
   photos:               { observation: NinePhotoObservation; images: NineStepImages }[];   // every uploaded photo
   positions:            NinePhotoObservation[];   // averaged per position — what was measured
   layout_note:          string | null;
-  fixing_eye:           { eye: ExamEye | null; kappa_mm: number | null; detail: string; refusal: string | null };
+  fixing_eye:           NineFixingEye;
   cells:                NineCell[];
   excursions:           NineGazeExcursion[];
   muscle_actions:       NineMuscleAction[];

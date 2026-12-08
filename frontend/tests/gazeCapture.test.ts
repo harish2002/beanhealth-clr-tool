@@ -103,3 +103,22 @@ test("the eye strip has one fixed aspect and spans both eyes", () => {
   assert.ok(b.x < 340 && b.x + b.w > 660);
   assert.equal(b.angle, 0);
 });
+
+test("cover photos: appended after the tilts, left eye covered first", () => {
+  assert.deepEqual(captureOrder("five", false, [], true).slice(-2), ["cover_L", "cover_R"]);
+  assert.deepEqual(captureOrder("five", true, [], true).slice(-4), ["tilt_right", "tilt_left", "cover_L", "cover_R"]);
+  assert.ok(!captureOrder("nine", true).some((p) => p.startsWith("cover_")));
+});
+
+test("cover: green only when the covered eye shows no light and the open one does", () => {
+  const pts = face();
+  // Left eye covered, right eye on the light.
+  assert.ok(allOk(frameChecks("cover_L", state(pts, pose(), { R: true, L: false }), null)));
+  const uncovered = frameChecks("cover_L", state(pts, pose(), { R: true, L: true }), null);
+  assert.equal(uncovered.find((c) => c.id === "cover")?.ok, false);
+  assert.match(uncovered.find((c) => c.id === "cover")!.hint!, /Cover the left eye/);
+  const dark = frameChecks("cover_L", state(pts, pose(), { R: false, L: false }), null);
+  assert.equal(dark.find((c) => c.id === "reflex")?.ok, false);
+  // Head must face the camera, as for the straight-ahead photo.
+  assert.equal(frameChecks("cover_R", state(pts, pose(15), { R: false, L: true }), null).find((c) => c.id === "head")?.ok, false);
+});

@@ -41,11 +41,12 @@ export default function GazePage() {
   const [protocol, setProtocol] = useState<ProtocolId>("nine");
   const [custom, setCustom] = useState<NineGazePosition[]>(["right", "left", "up", "down"]);
   const [tilts, setTilts] = useState(false);
+  const [covers, setCovers] = useState(false);
   const [takes, setTakes] = useState(2);
   const [auto, setAuto] = useState(true);
   const [voice, setVoice] = useState(true);
   const [shots, setShots] = useState<CameraPhotos>({});
-  const order = captureOrder(protocol, tilts, custom);
+  const order = captureOrder(protocol, tilts, custom, covers);
 
   function acceptCameraPhotos(p: CameraPhotos) {
     setShots(p);
@@ -141,6 +142,8 @@ export default function GazePage() {
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-ink-700">
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={tilts} onChange={(e) => setTilts(e.target.checked)} /> Head tilts (3-step test)</label>
+                    <label className="flex items-center gap-1.5" title="Cover each eye in turn: the open eye's reflex is its own kappa, so the reading no longer assumes both eyes' kappa are equal">
+                      <input type="checkbox" checked={covers} onChange={(e) => setCovers(e.target.checked)} /> Cover each eye (kappa per eye)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Take by itself when ready</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Spoken instructions</label>
                     <label className="flex items-center gap-1.5">Photos per gaze
@@ -167,6 +170,7 @@ export default function GazePage() {
                   <p>Keep the head still; the patient follows a target with the eyes only — about 30° to each side, up and down.</p>
                   <p>Take up to 3 photos of each gaze: between photos, let the patient look away and back to the target. They are averaged, which makes small differences between gazes measurable.</p>
                   <p>Lift the upper lids gently for down-gaze if they cover the iris.</p>
+                  <p>Cover photos: a hand or card fully over one eye, the other looking at the light. They measure each eye&apos;s own kappa.</p>
                   <p>Remove glasses. Use the rear camera; photos must not be mirrored.</p>
                   <p>Testing on yourself? <Link href="/self" className="text-blue-600 underline">Self test</Link> takes these with the front camera and repeats them.</p>
                 </div>

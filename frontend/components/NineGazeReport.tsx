@@ -32,6 +32,8 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
   const strips = Object.fromEntries(result.photos.filter((p) => p.observation.take === 1).map((p) => [p.observation.position, p.images.strip]));
   const primary = result.photos.find(p => p.observation.position === "primary" && p.observation.take === 1);
   const eyes = result.measurements.eyes;
+  const ek = result.fixing_eye.eye_kappa;
+  const kappas = ek && Object.keys(ek).length ? ek : null;
   const findings = result.engine.findings.filter((f) => f.status === "REPORTED" ? f.abnormal : true);
   const actions = result.muscle_actions.filter((a) => a.state !== "NOT_READ");
   const drafts = c.draft_values_used;
@@ -166,8 +168,16 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
                       {EYES.map((e) => { const m = eyes[e]?.ductions?.[dname]; return <td key={e} className="text-right">{m ? `${m.value.toFixed(2)} ± ${m.error.toFixed(2)}` : "–"}</td>; })}
                     </tr>
                   ))}
+                  {kappas && ([["Kappa, nasal mm (fellow covered)", "nasal_mm"], ["Kappa, down mm", "down_mm"]] as const).map(([l, key]) => (
+                    <tr key={key} className="border-b border-ink-50"><td className="py-0.5">{l}</td>
+                      {EYES.map((e) => { const m = kappas[e]?.[key]; return <td key={e} className="text-right">{m ? `${m.value >= 0 ? "+" : "−"}${Math.abs(m.value).toFixed(2)} ± ${m.error.toFixed(2)}` : "–"}</td>; })}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
+              {kappas && result.fixing_eye.kappa_difference_detail && (
+                <p className="text-[9.5px] text-ink-500 mt-1">{result.fixing_eye.kappa_difference_detail}</p>
+              )}
             </div>
           </div>
         </section>

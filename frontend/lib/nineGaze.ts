@@ -26,6 +26,8 @@ export const EXAMINER_GRID: ExamGaze[][] = [
 ];
 
 export const TILTS: NineGazePosition[] = ["tilt_right", "tilt_left"];
+/** Monocular fixation: cover one eye, the other looks at the light — each eye's own kappa. */
+export const COVERS: NineGazePosition[] = ["cover_L", "cover_R"];
 
 export const POSITION_LABEL: Record<NineGazePosition, string> = {
   primary:    "Straight ahead",
@@ -39,6 +41,8 @@ export const POSITION_LABEL: Record<NineGazePosition, string> = {
   down_left:  "Down and to their left",
   tilt_right: "Head tilted to right shoulder",
   tilt_left:  "Head tilted to left shoulder",
+  cover_L:    "Left eye covered (right eye's kappa)",
+  cover_R:    "Right eye covered (left eye's kappa)",
 };
 
 /** Arrow showing where the eyes should point in the photo (examiner's view: their right = image left). */
@@ -46,6 +50,7 @@ export const POSITION_ARROW: Record<NineGazePosition, string> = {
   primary: "●", right: "←", left: "→", up: "↑", down: "↓",
   up_right: "↖", up_left: "↗", down_right: "↙", down_left: "↘",
   tilt_right: "⤾", tilt_left: "⤿",
+  cover_L: "◐", cover_R: "◑",
 };
 
 export const EYE_WORD: Record<ExamEye, string> = { R: "Right", L: "Left" };
