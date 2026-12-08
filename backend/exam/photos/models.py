@@ -31,7 +31,21 @@ Point = Tuple[float, float]
 GAZE_POSITIONS: Tuple[str, ...] = ("primary", "right", "left", "up", "down",
                                    "up_right", "up_left", "down_right", "down_left")
 TILT_POSITIONS: Tuple[str, ...] = ("tilt_right", "tilt_left")
-ALL_POSITIONS: Tuple[str, ...] = GAZE_POSITIONS + TILT_POSITIONS
+# Monocular fixation: one eye covered, the other looking at the light. The
+# open eye's reflex is then that eye's own kappa (it is fixing, whichever eye
+# fixes with both open). Named by the COVERED eye: cover_R = right eye covered.
+COVER_POSITIONS: Tuple[str, ...] = ("cover_R", "cover_L")
+COVERED: Dict[str, Eye] = {"cover_R": "R", "cover_L": "L"}
+# The patient's own head posture: taken BEFORE the head is straightened for
+# the straight-ahead photo, the patient looking at the light as they please.
+POSTURE_POSITION = "head_posture"
+ALL_POSITIONS: Tuple[str, ...] = GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS + (POSTURE_POSITION,)
+
+
+def reflex_eyes(position: str) -> Tuple[Eye, ...]:
+    """The eyes whose reflex a photo of this position is read for (both, or the open one)."""
+    covered = COVERED.get(position)
+    return tuple(e for e in ("R", "L") if e != covered)          # type: ignore[misc]
 
 # Unit direction each gaze asks of the eyes, as (right, up) in the patient's frame.
 GAZE_DIRECTION: Dict[str, Point] = {
@@ -137,8 +151,10 @@ class CellDerivation(Strict):
     d_right_mm: Optional[float] = None        # reflex, down mm
     d_left_mm: Optional[float] = None
     kappa_mm: Optional[float] = None          # both eyes' kappa, taken from the fixing eye in primary
-    horizontal_mm: Optional[float] = None     # 2κ − n_R − n_L  (+ = eso)
-    vertical_mm: Optional[float] = None       # d_R − d_L       (+ = right hyper)
+    kappa_difference_mm: Optional[float] = None    # Δκ: other eye's κ − fixing eye's (cover photos), 0 if assumed
+    kappa_difference_v_mm: Optional[float] = None  # Δδ = δ_R − δ_L, 0 if assumed
+    horizontal_mm: Optional[float] = None     # 2κ + Δκ − n_R − n_L  (+ = eso)
+    vertical_mm: Optional[float] = None       # d_R − d_L − Δδ       (+ = right hyper)
     horizontal_pd: Optional[Measured] = None
     vertical_pd: Optional[Measured] = None
     error_terms_pd: Dict[str, float] = Field(default_factory=dict)   # horizontal error budget
@@ -187,10 +203,47 @@ class MuscleAction(Strict):
     detail: str
 
 
+class EyeKappa(Strict):
+    """One eye's own kappa, read from the photo with its fellow eye covered (monocular fixation)."""
+    eye: Eye
+    position: str                             # the cover photo it is read from (cover_L for the right eye)
+    status: Literal["OK", "NOT_MEASURED"]
+    reason: Optional[str] = None              # why not: not_uploaded, photo_refused:…, no_reflex, ambiguous_reflex, not_fixating_light
+    nasal_mm: Optional[Measured] = None       # reflex nasal of the limbus centre while this eye fixes the light
+    down_mm: Optional[Measured] = None        # reflex below the limbus centre while it fixes
+    takes: int = 0
+
+
+class HeadPosture(Strict):
+    """
+    The patient's own head posture against the straight-ahead photo (head
+    straightened to face the camera): the face mesh's constant offset cancels
+    between the two photos, so the error is the KB head-rotation error.
+    Measured, not interpreted: whether it compensates for an eye movement
+    problem is not decided here.
+    """
+    status: Literal["OK", "NOT_MEASURED"]
+    reason: Optional[str] = None              # no_face, no_straight_ahead_photo
+    face_turn_deg: Optional[Measured] = None  # + = face turned toward the patient's right
+    head_tilt_deg: Optional[Measured] = None  # + = head tilted toward the patient's right shoulder
+    chin_deg: Optional[Measured] = None       # + = chin up
+    beyond_error: List[str] = Field(default_factory=list)   # face_turn / head_tilt / chin past k × error
+    summary: str = ""
+    takes: int = 0
+
+
 class FixingEye(Strict):
     eye: Optional[Eye] = None
     kappa_mm: Optional[float] = None
     detail: str
+    # Monocular fixation (cover photos). Each eye's own kappa, and the
+    # difference between the eyes every cell uses in place of assuming none:
+    # horizontal = κ of the other eye − κ of the fixing eye, vertical = δ_R − δ_L
+    # (mm). Without both cover photos it is the KB prior, 0 ± interocular SD.
+    eye_kappa: Dict[Eye, EyeKappa] = Field(default_factory=dict)
+    kappa_difference_h: Optional[Measured] = None
+    kappa_difference_v: Optional[Measured] = None
+    kappa_difference_detail: Optional[str] = None
     # Set when no eye can be taken as fixing although both reflexes were found
     # (light_not_at_camera), or when the primary reflexes fit more than one
     # light model and the iris position cannot tell which (ambiguous_reflex):
@@ -258,6 +311,7 @@ class PhotoExamResult(Strict):
     positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
     layout_note: Optional[str] = None         # how a composite was split / re-oriented
     fixing_eye: FixingEye
+    head_posture: Optional[HeadPosture] = None
     cells: List[CellDerivation]
     excursions: List[GazeExcursion]
     muscle_actions: List[MuscleAction]

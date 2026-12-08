@@ -41,3 +41,14 @@ test("the sentence names only the axes beyond error", () => {
   assert.equal(gazeSentence(m(-20.7, 2.1), m(0.5, 1)), "Exodeviation (eyes turned out) 11.7° ± 1.2° (≈ 20.7 ± 2.1 Δ)");
   assert.equal(gazeSentence(null, null), "not measured");
 });
+
+test("head posture in words: sign → side, within-error parts marked", async () => {
+  const { postureParts } = await import("../lib/nineGaze.ts");
+  const m = (value: number) => ({ value, error: 2.5, confidence: "MODERATE" as const });
+  const parts = postureParts({ status: "OK", reason: null, face_turn_deg: m(-16), head_tilt_deg: m(8), chin_deg: m(-3),
+    beyond_error: ["face_turn", "head_tilt"], summary: "", takes: 1 });
+  assert.deepEqual(parts.map((p) => p.text), [
+    "16° ± 2.5° to the patient's left", "8° ± 2.5° toward the right shoulder", "down 3° ± 2.5°"]);
+  assert.deepEqual(parts.map((p) => p.beyond), [true, true, false]);
+  assert.deepEqual(postureParts(null), []);
+});

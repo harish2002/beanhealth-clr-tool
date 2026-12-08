@@ -324,7 +324,7 @@ def resolve_lights(spots: Dict[str, List[Spot]], views: Dict[str, EyeView]) -> D
                 arrangements({e2: a, e1: A1}, {e2: b, e1: B1})
     if not any(hyps.values()):
         # No arrangement of two lights explains both eyes: any strong spot may be the camera's.
-        for sR, sL in itertools.product(strong["R"] or [None], strong["L"] or [None]):
+        for sR, sL in itertools.product(strong.get("R") or [None], strong.get("L") or [None]):
             pts = {e: ((s.x, s.y), "single") for e, s in (("R", sR), ("L", sL)) if s is not None}
             add(pts)                                                            # type: ignore[arg-type]
     for e in strong:

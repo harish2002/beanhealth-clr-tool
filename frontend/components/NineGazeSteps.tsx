@@ -14,10 +14,10 @@
  */
 
 import { useState } from "react";
-import type { ExamEye, ExamGaze, NineCell, NineGazeResult, NinePhotoObservation } from "@/lib/types";
+import type { ExamEye, ExamGaze, NineCell, NineGazeResult, NineMeasured, NinePhotoObservation } from "@/lib/types";
 import {
   EXAMINER_GRID, EYE_WORD, POSITION_ARROW, POSITION_LABEL, REVIEW_LABEL, TIER_STYLE,
-  beyond, codeText, fmt, gazeParts, muscleName, pdText, pdToDeg, reasonText, signed, unapproved,
+  beyond, codeText, fmt, gazeParts, muscleName, pdText, pdToDeg, postureParts, reasonText, signed, unapproved,
 } from "@/lib/nineGaze";
 
 const EYES: ExamEye[] = ["R", "L"];
@@ -103,6 +103,47 @@ function ReadoutLines({ h, v, k }: { h: NineCell["horizontal_pd"]; v: NineCell["
         <span key={i} className={`block text-[12px] ${p.within ? "text-ink-400" : "text-ink-900 font-medium"}`}>{p.text}</span>
       ))}
     </span>
+  );
+}
+
+const KAPPA_REASON: Record<string, string> = {
+  not_uploaded: "no cover photo",
+  no_reflex: "no light reflex in the open eye",
+  ambiguous_reflex: "more than one possible reflex",
+  small_iris: "iris too small in the photo",
+  not_fixating_light: "the open eye was not looking at the light",
+};
+const kappaReason = (r: string | null) =>
+  !r ? "" : r.startsWith("photo_refused:") ? `photo not usable (${r.slice(14).replace(/_/g, " ")})` : KAPPA_REASON[r] ?? r;
+
+/** Monocular fixation: each eye's own kappa from its cover photo, and the difference the cells use. */
+function KappaCard({ fix }: { fix: NineGazeResult["fixing_eye"] }) {
+  const ek = fix.eye_kappa ?? {};
+  if (!Object.keys(ek).length) return null;
+  const pm = (m: NineMeasured | null | undefined) => (m ? `${signed(m.value)} ± ${fmt(m.error, 2)}` : "–");
+  return (
+    <div className="mt-3 rounded-xl border border-ink-100 p-3.5">
+      <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400 font-semibold mb-2">Kappa per eye — cover photos</p>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {EYES.map((e) => {
+          const kk = ek[e];
+          return (
+            <div key={e} className="rounded-lg bg-ink-50/60 px-3 py-2 text-[12px] tabular">
+              <p className="font-medium text-ink-800">{EYE_WORD[e]} eye <span className="text-ink-400 font-normal">· {e === "R" ? "left" : "right"} eye covered</span></p>
+              {kk?.status === "OK"
+                ? <p className="text-ink-700">{pm(kk.nasal_mm)} mm nasal · {pm(kk.down_mm)} mm down{kk.takes > 1 ? ` · ${kk.takes} photos` : ""}</p>
+                : <p className="text-amber-700">Not measured: {kappaReason(kk?.reason ?? null)}</p>}
+            </div>
+          );
+        })}
+      </div>
+      {fix.kappa_difference_h && (
+        <p className="text-[12px] text-ink-700 mt-2 tabular">
+          Used in every cell: Δκ {pm(fix.kappa_difference_h)} mm (horizontal), Δδ {pm(fix.kappa_difference_v)} mm (vertical).
+        </p>
+      )}
+      {fix.kappa_difference_detail && <p className="text-[11.5px] text-ink-500 mt-1.5">{fix.kappa_difference_detail}</p>}
+    </div>
   );
 }
 
@@ -212,7 +253,9 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
                 <tr key={key(o)} className="border-b border-ink-50 align-middle">
                   <td className="py-2 pr-3 whitespace-nowrap text-ink-700">{label(o)}</td>
                   {EYES.flatMap((e) => [
-                    <td key={`${e}n`} className="text-right px-2">{o.eyes[e]?.reflex_px ? signed(o.eyes[e]?.reflex_nasal_mm) : <span className="text-red-600">none</span>}</td>,
+                    <td key={`${e}n`} className="text-right px-2">{o.eyes[e]?.reflex_px ? signed(o.eyes[e]?.reflex_nasal_mm)
+                      : o.eyes[e]?.reflex_refusal === "covered" ? <span className="text-ink-400">covered</span>
+                      : <span className="text-red-600">none</span>}</td>,
                     <td key={`${e}d`} className="text-right px-2">{signed(o.eyes[e]?.reflex_down_mm)}</td>,
                   ])}
                   <td className="pl-3 py-1"><Img src={images.strip} alt="Both eyes" className="h-14 w-auto max-w-[320px] object-contain" /></td>
@@ -222,6 +265,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
           </table>
         </div>
         <p className="text-[11.5px] text-ink-500 mt-2">{result.fixing_eye.detail}</p>
+        <KappaCard fix={result.fixing_eye} />
       </Step>
 
       <Step n={4} title="Deviation in each gaze"
@@ -239,9 +283,15 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400 font-semibold mb-2">Working — {POSITION_LABEL[openCell as ExamGaze] ?? openCell}</p>
             {sel?.status === "OK" ? (
               <div className="space-y-1.5 tabular text-ink-700">
-                <p>κ (both eyes) = {signed(sel.kappa_mm)} mm · n<sub>R</sub> = {signed(sel.n_right_mm)} · n<sub>L</sub> = {signed(sel.n_left_mm)} mm</p>
-                <p>H: 2κ − n<sub>R</sub> − n<sub>L</sub> = {signed(sel.horizontal_mm)} mm → <b>{pdText(sel.horizontal_pd, "h", k)}</b></p>
-                <p>V: d<sub>R</sub> − d<sub>L</sub> = {signed(sel.d_right_mm)} − ({signed(sel.d_left_mm)}) = {signed(sel.vertical_mm)} mm → <b>{pdText(sel.vertical_pd, "v", k)}</b></p>
+                {result.fixing_eye.kappa_difference_h ? (<>
+                  <p>κ (fixing eye) = {signed(sel.kappa_mm)} mm · Δκ = {signed(sel.kappa_difference_mm)} mm · n<sub>R</sub> = {signed(sel.n_right_mm)} · n<sub>L</sub> = {signed(sel.n_left_mm)} mm</p>
+                  <p>H: 2κ + Δκ − n<sub>R</sub> − n<sub>L</sub> = {signed(sel.horizontal_mm)} mm → <b>{pdText(sel.horizontal_pd, "h", k)}</b></p>
+                  <p>V: d<sub>R</sub> − d<sub>L</sub> − Δδ = {signed(sel.d_right_mm)} − ({signed(sel.d_left_mm)}) − ({signed(sel.kappa_difference_v_mm)}) = {signed(sel.vertical_mm)} mm → <b>{pdText(sel.vertical_pd, "v", k)}</b></p>
+                </>) : (<>
+                  <p>κ (both eyes) = {signed(sel.kappa_mm)} mm · n<sub>R</sub> = {signed(sel.n_right_mm)} · n<sub>L</sub> = {signed(sel.n_left_mm)} mm</p>
+                  <p>H: 2κ − n<sub>R</sub> − n<sub>L</sub> = {signed(sel.horizontal_mm)} mm → <b>{pdText(sel.horizontal_pd, "h", k)}</b></p>
+                  <p>V: d<sub>R</sub> − d<sub>L</sub> = {signed(sel.d_right_mm)} − ({signed(sel.d_left_mm)}) = {signed(sel.vertical_mm)} mm → <b>{pdText(sel.vertical_pd, "v", k)}</b></p>
+                </>)}
                 <ReadoutLines h={sel.horizontal_pd} v={sel.vertical_pd} k={k} />
                 <div className="pt-2">
                   <p className="text-[11px] uppercase tracking-wide text-ink-400 mb-1">Horizontal error budget (PD, one sigma)</p>
@@ -324,14 +374,15 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
         </div>
       </Step>
 
-      <Step n={6} title="Lids and pupils"
-            sub="From the straight-ahead photo, by each eye's iris scale: palpebral fissure height, the upper lid's distance from the top of the iris (+ = white of the eye showing above it), and the pupil when it separates from the iris. The fissure ratio compares the eye looking toward the nose with straight ahead.">
+      <Step n={6} title={result.head_posture ? "Lids, pupils and head posture" : "Lids and pupils"}
+            sub="From the straight-ahead photo, by each eye's iris scale: palpebral fissure width (corner to corner) and height, the upper lid's distance from the top of the iris (+ = white of the eye showing above it), and the pupil when it separates from the iris. The fissure ratio compares the eye looking toward the nose with straight ahead.">
         <table className="text-[12.5px] tabular">
           <thead className="text-ink-400 text-[10.5px] uppercase tracking-wide">
             <tr className="border-b border-ink-100"><th className="text-left py-1.5 pr-6 font-medium">Measure</th><th className="text-right px-4 font-medium">Right</th><th className="text-right px-4 font-medium">Left</th></tr>
           </thead>
           <tbody>
             {([
+              ["Fissure width (mm)", "fissure_width_mm"],
               ["Fissure height (mm)", "fissure_height_mm"],
               ["Upper lid to iris top (mm)", "scleral_show_mm"],
               ["Pupil diameter (mm)", "pupil_diameter_mm"],
@@ -347,6 +398,25 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             ))}
           </tbody>
         </table>
+        {result.head_posture && (
+          <div className="mt-4 rounded-xl border border-ink-100 p-3.5 max-w-xl">
+            <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400 font-semibold mb-2">Head posture — own posture against straight ahead</p>
+            {result.head_posture.status === "OK" ? (
+              <table className="text-[12.5px] tabular mb-2">
+                <tbody>
+                  {postureParts(result.head_posture).map((p) => (
+                    <tr key={p.label} className="border-b border-ink-50">
+                      <td className="py-1 pr-6 text-ink-700">{p.label}</td>
+                      <td className={p.beyond ? "font-semibold text-ink-900" : "text-ink-500"}>{p.text}</td>
+                      <td className="pl-4 text-[11px] text-ink-400">{p.beyond ? "beyond measurement error" : "within error"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            <p className="text-[11.5px] text-ink-500">{result.head_posture.summary}</p>
+          </div>
+        )}
       </Step>
 
       <Step n={7} title="Rules engine"

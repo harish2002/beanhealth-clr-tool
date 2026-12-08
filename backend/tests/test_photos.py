@@ -667,3 +667,177 @@ class TestEyeStripPadding:
         pts, padded = X._mesh(strip)
         assert padded and pts[0].tolist() == pytest.approx([30.0, 20.0, 6.0])
         assert seen[-1][0] > 40 * scale                    # the strip was upscaled and padded
+
+
+class TestFissureWidth:
+
+    def test_width_is_canthus_to_canthus_at_the_iris_scale(self, kb, pkb):
+        m = run(kb, pkb, photos(pkb, ortho))[0]
+        w = m.eyes["R"].fissure_width_mm
+        assert w is not None
+        assert w.value == pytest.approx(120.0 * 11.5 / 80.0)            # 120 px between the canthi
+        assert w.error > pkb.lid_mm                                     # lid error plus both canthi's pixel error
+        assert w.confidence == "MODERATE"
+
+    def test_face_mesh_scale_is_low_confidence(self, pkb):
+        from exam.photos.measure import fissure_width
+        eye = _eye(0, 0, "R", pkb.deg_per_mm, pkb.rotation_radius_mm).model_copy(update={"mm_per_px": None})
+        w = fissure_width(eye, pkb)
+        assert w is not None and w.confidence == "LOW"
+        assert w.value == pytest.approx(120.0 * pkb.iris_mm / 80.0)
+
+
+# ─────────────────────────────────────────────────────────────
+# Monocular fixation: each eye's kappa from a cover photo
+# ─────────────────────────────────────────────────────────────
+
+def with_kappas(obs: Dict[str, PhotoObservation], kR: float, kL: float) -> Dict[str, PhotoObservation]:
+    """The same patient whose eyes' kappas are kR and kL (mm nasal) instead of KAPPA."""
+    shift = {"R": kR - KAPPA, "L": kL - KAPPA}
+    return {pos: o.model_copy(update={"eyes": {
+        e: eye.model_copy(update={"reflex_nasal_mm": eye.reflex_nasal_mm + shift[e]}) for e, eye in o.eyes.items()}})
+        for pos, o in obs.items()}
+
+
+def cover(pkb: PhotoKB, covered: str, kappa_open: float, down_open: float = 0.0, takes: int = 1) -> PhotoObservation:
+    """A cover photo: `covered` eye behind a hand, the other looking at the light (its reflex at its kappa)."""
+    open_eye = "L" if covered == "R" else "R"
+    eye = _eye(0, 0, open_eye, pkb.deg_per_mm, pkb.rotation_radius_mm).model_copy(
+        update={"reflex_nasal_mm": kappa_open, "reflex_down_mm": down_open})
+    hidden = eye.model_copy(update={"iris_centre_px": None, "iris_radius_px": None, "mm_per_px": None,
+                                    "reflex_px": None, "reflex_nasal_mm": None, "reflex_down_mm": None,
+                                    "in_orbit_right_mm": None, "in_orbit_up_mm": None, "reflex_refusal": "covered"})
+    return PhotoObservation(position=f"cover_{covered}", status="OK", width_px=1000, height_px=750,
+                            head_pose=HeadPose(yaw_deg=0, pitch_deg=0, roll_deg=0), roll_deg=0.0,
+                            eyes={open_eye: eye, covered: hidden}, takes=takes)
+
+
+class TestCoverPhotos:
+
+    def test_each_eyes_kappa_is_read_from_its_cover_photo(self, kb, pkb):
+        obs = {**photos(pkb, ortho), "cover_L": cover(pkb, "L", 0.35), "cover_R": cover(pkb, "R", 0.45)}
+        fix = run(kb, pkb, obs)[1]
+        assert fix.eye_kappa["R"].status == "OK" and fix.eye_kappa["R"].position == "cover_L"
+        assert fix.eye_kappa["R"].nasal_mm.value == pytest.approx(0.35)
+        assert fix.eye_kappa["L"].nasal_mm.value == pytest.approx(0.45)
+        assert fix.eye_kappa["R"].nasal_mm.error > pkb.photo_pd / pkb.ratio      # one photo + landmarks
+
+    def test_equal_kappas_tighten_the_kappa_term(self, kb, pkb):
+        """The measurement and the population prior together are more precise than the prior alone."""
+        obs = {**photos(pkb, ortho), "cover_L": cover(pkb, "L", KAPPA), "cover_R": cover(pkb, "R", KAPPA)}
+        fix, cells = run(kb, pkb, obs)[1:3]
+        assert fix.kappa_difference_h.value == pytest.approx(0.0, abs=1e-9)
+        assert fix.kappa_difference_h.error < pkb.kappa_sd_mm
+        right = next(c for c in cells if c.position == "right")
+        assert set(right.error_terms_pd) == {"photo", "landmarks", "kappa_difference", "hirschberg_ratio"}
+        plain = next(c for c in run(kb, pkb, photos(pkb, ortho))[2] if c.position == "right")
+        assert right.error_terms_pd["kappa_difference"] < plain.error_terms_pd["kappa_assumption"]
+        assert all(abs(c.horizontal_pd.value) < 0.2 for c in cells)
+
+    def test_unequal_kappas_no_longer_read_as_a_squint(self, kb, pkb):
+        """Straight eyes, kappa 0.3 / 0.9 mm: assumed equal it reads ≈ 7 PD exo; measured it reads ≈ 0."""
+        straight = with_kappas(photos(pkb, ortho), 0.3, 0.9)
+        assumed = run(kb, pkb, straight)[2][0]
+        assert assumed.horizontal_pd.value < -5
+        obs = {**straight, "cover_L": cover(pkb, "L", 0.3, takes=2), "cover_R": cover(pkb, "R", 0.9, takes=2)}
+        fix, cells = run(kb, pkb, obs)[1:3]
+        assert fix.kappa_difference_h.value == pytest.approx(0.6)                # beyond the prior: used alone
+        assert "used alone" in fix.kappa_difference_detail
+        for c in cells:
+            assert abs(c.horizontal_pd.value) < 0.3
+            assert abs(c.horizontal_pd.value) < 2 * c.horizontal_pd.error       # within its own error of 0
+
+    def test_open_eye_not_on_the_light_is_not_a_kappa(self, kb, pkb):
+        obs = {**photos(pkb, ortho), "cover_L": cover(pkb, "L", 2.5), "cover_R": cover(pkb, "R", KAPPA)}
+        fix, cells = run(kb, pkb, obs)[1:3]
+        assert fix.eye_kappa["R"].status == "NOT_MEASURED" and fix.eye_kappa["R"].reason == "not_fixating_light"
+        assert fix.kappa_difference_h is None and "assumed equal" in fix.kappa_difference_detail
+        assert "kappa_assumption" in next(c for c in cells if c.position == "right").error_terms_pd
+
+    def test_one_cover_photo_is_shown_not_used(self, kb, pkb):
+        obs = {**photos(pkb, ortho), "cover_R": cover(pkb, "R", KAPPA)}
+        fix = run(kb, pkb, obs)[1]
+        assert fix.eye_kappa["L"].status == "OK" and fix.eye_kappa["R"].reason == "not_uploaded"
+        assert fix.kappa_difference_h is None
+
+    def test_no_cover_photos_changes_nothing(self, kb, pkb):
+        fix = run(kb, pkb, photos(pkb, ortho))[1]
+        assert fix.eye_kappa == {} and fix.kappa_difference_h is None and fix.kappa_difference_detail is None
+
+    def test_vertical_kappa_difference_is_removed(self, kb, pkb):
+        """The left eye's reflex sits 0.5 mm lower even when it fixes: not a vertical squint."""
+        straight = {pos: o.model_copy(update={"eyes": {**o.eyes, "L": o.eyes["L"].model_copy(
+            update={"reflex_down_mm": o.eyes["L"].reflex_down_mm + 0.5})}}) for pos, o in photos(pkb, ortho).items()}
+        three = {"cover_L": cover(pkb, "L", KAPPA, 0.0, takes=3), "cover_R": cover(pkb, "R", KAPPA, 0.5, takes=3)}
+        cells = run(kb, pkb, {**straight, **three})[2]
+        assert all(abs(c.vertical_pd.value) < 0.3 for c in cells)
+        # One photo per eye is too noisy to overrule the population prior: mostly shrunk back to "equal".
+        one = {"cover_L": cover(pkb, "L", KAPPA, 0.0), "cover_R": cover(pkb, "R", KAPPA, 0.5)}
+        fix = run(kb, pkb, {**straight, **one})[1]
+        assert -0.5 < fix.kappa_difference_v.value < -0.0 and "combined" in fix.kappa_difference_detail
+
+    def test_repeat_cover_photos_average_the_open_eye(self, pkb):
+        from exam.photos.fuse import fuse_takes
+        a, b = cover(pkb, "L", 0.3), cover(pkb, "L", 0.5).model_copy(update={"take": 2})
+        f = fuse_takes([a, b])
+        assert f.takes == 2 and f.eyes["R"].reflex_nasal_mm == pytest.approx(0.4)
+        assert f.eyes["L"].reflex_nasal_mm is None
+        assert f.scatter_mm["reflex_n_R"] == pytest.approx(math.sqrt(0.02))
+
+    def test_visible_eye_labelled_covered_is_refused(self, kb):
+        from PIL import Image
+        from exam.photos.extract import extract_photo
+        try:
+            img = np.asarray(Image.open(TEST_IMAGE).convert("RGB"))
+        except PermissionError:
+            pytest.skip("reference photo not readable here")
+        o, _ = extract_photo(img, "cover_R", kb)
+        assert o.status == "REFUSED" and o.refusal == "covered_eye_visible"
+
+
+# ─────────────────────────────────────────────────────────────
+# Head posture (habitual, against the straightened straight-ahead photo)
+# ─────────────────────────────────────────────────────────────
+
+def posture_photo(obs: Dict[str, PhotoObservation], yaw: float, pitch: float, roll: float,
+                  primary_pose=(0.0, 0.0, 0.0)) -> Dict[str, PhotoObservation]:
+    """The patient's own posture as a head_posture photo; the primary photo's pose is primary_pose."""
+    py, pp, pr = primary_pose
+    primary = obs["primary"].model_copy(update={"head_pose": HeadPose(yaw_deg=py, pitch_deg=pp, roll_deg=pr)})
+    posture = obs["primary"].model_copy(update={"position": "head_posture",
+                                                "head_pose": HeadPose(yaw_deg=yaw, pitch_deg=pitch, roll_deg=roll)})
+    return {**obs, "primary": primary, "head_posture": posture}
+
+
+class TestHeadPosture:
+
+    def test_face_turn_and_tilt_are_read_against_straight_ahead(self, kb, pkb):
+        from exam.photos.measure import head_posture
+        obs = posture_photo(photos(pkb, ortho), yaw=-14.0, pitch=1.0, roll=9.0, primary_pose=(2.0, 6.0, 1.0))
+        hp = head_posture(apply_label_checks(obs, pkb), pkb)
+        assert hp.status == "OK"
+        assert hp.face_turn_deg.value == pytest.approx(-16.0)       # toward the patient's left
+        assert hp.head_tilt_deg.value == pytest.approx(8.0)         # toward the right shoulder
+        assert hp.chin_deg.value == pytest.approx(-5.0)             # the mesh's pitch offset cancels
+        assert hp.face_turn_deg.error == pytest.approx(pkb.head_pose_deg)
+        assert hp.beyond_error == ["face_turn", "head_tilt"]        # 5° chin is within 2 × 2.5°
+        assert "face turned 16°" in hp.summary and "patient's left" in hp.summary and "right shoulder" in hp.summary
+
+    def test_straight_posture_is_within_error(self, kb, pkb):
+        from exam.photos.measure import head_posture
+        hp = head_posture(posture_photo(photos(pkb, ortho), 1.0, -2.0, 0.5), pkb)
+        assert hp.beyond_error == [] and "within measurement error" in hp.summary
+
+    def test_posture_photo_is_not_flagged_head_moved(self, kb, pkb):
+        obs = apply_label_checks(posture_photo(photos(pkb, ortho), 20.0, 0.0, 0.0), pkb)
+        assert "head_moved" not in obs["head_posture"].flags
+
+    def test_without_primary_it_is_not_measured(self, pkb):
+        from exam.photos.measure import head_posture
+        obs = posture_photo(photos(pkb, ortho), 10.0, 0.0, 0.0)
+        hp = head_posture({"head_posture": obs["head_posture"]}, pkb)
+        assert hp.status == "NOT_MEASURED" and hp.reason == "no_straight_ahead_photo"
+
+    def test_no_posture_photo_gives_none(self, pkb):
+        from exam.photos.measure import head_posture
+        assert head_posture(photos(pkb, ortho), pkb) is None

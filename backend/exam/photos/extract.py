@@ -47,14 +47,14 @@ from exam.kb.schema import Eye
 from exam.landmarks.eye import LidAperture, find_pupil, lid_metrics, refine_reflex
 from exam.landmarks.extract import CANTHI, IRIS, LOWER_LID, UPPER_LID, aperture_for, face_landmarks
 from exam.landmarks.head_pose import head_pose
-from exam.photos.models import PhotoEye, PhotoFlag, PhotoObservation, ReflexReading
+from exam.photos.models import COVERED, PhotoEye, PhotoFlag, PhotoObservation, ReflexReading, reflex_eyes
 from exam.photos.optics import EyeReflex, EyeView, find_spots, highlight_level, resolve_lights
 from pipeline.module2_iris_edge import IrisEdgeFit, _accept, edge_image, fit_iris_edge
 from utils.constants import IRIS_EDGE_MAX_RADIUS_MISMATCH
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTRACT_VERSION = "1.4.0"   # 1.4.0: mismatched irises retraced round their shared size; 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
+PHOTO_EXTRACT_VERSION = "1.5.0"   # 1.5.0: cover photos (one eye covered: only the open eye is read); 1.4.0: mismatched irises retraced round their shared size; 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
                                   # 1.2.0: reflexes from exam.photos.optics (top-hat, twin lights)
 
 # Border padding tried when the face touches the photo edge, in order:
@@ -252,7 +252,9 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
     pose = head_pose(points)
     common = dict(position=position, width_px=w, height_px=h, head_pose=pose, roll_deg=roll, eyes=eyes)
 
-    missing = [e for e in ("R", "L") if eyes[e].iris_centre_px is None]      # type: ignore[index]
+    covered = COVERED.get(position)
+    read = reflex_eyes(position)
+    missing = [e for e in read if eyes[e].iris_centre_px is None]            # type: ignore[index]
     if missing:
         detail = "; ".join(f"{'right' if e == 'R' else 'left'} eye: {eyes[e].edge_refusal}" for e in missing)  # type: ignore[index]
         return PhotoObservation(**common, status="REFUSED", refusal="iris_edge_not_found",          # type: ignore[arg-type]
@@ -262,7 +264,8 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
         r_r, r_l = es["R"].iris_radius_px, es["L"].iris_radius_px          # type: ignore[index]
         return abs(r_r - r_l) / max(r_r, r_l)                               # type: ignore[operator]
 
-    mismatch = mismatch_of(eyes)
+    # With one eye covered there is no second iris to compare sizes with.
+    mismatch = 0.0 if covered else mismatch_of(eyes)
     if mismatch > IRIS_EDGE_MAX_RADIUS_MISMATCH:
         # The two irises are the same size; the face mesh often sizes them
         # unequally on a small or tilted face, and the trace searches round its
@@ -286,20 +289,31 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
     # Reflexes: specular spots per cornea, then one light model for both eyes.
     highlight = highlight_level(gray)
     spots, why_none, views = {}, {}, {}
-    for e in ("R", "L"):
+    seen = [*read, covered] if covered and eyes[covered].iris_centre_px is not None else list(read)  # type: ignore[index]
+    for e in seen:
         eye_e = eyes[e]                                                       # type: ignore[index]
         views[e] = EyeView(gray=gray, centre=eye_e.iris_centre_px, radius=float(eye_e.iris_radius_px),  # type: ignore[arg-type]
                            mm_per_px=float(eye_e.mm_per_px), highlight=highlight,                         # type: ignore[arg-type]
                            inside_lids=aperture_for(points, e).contains)       # type: ignore[arg-type]
         spots[e], why_none[e] = find_spots(gray, views[e].centre, views[e].radius, highlight, views[e].inside_lids)
-    lights = resolve_lights(spots, views)
-    for e in ("R", "L"):
+    if covered and spots.get(covered):
+        # An iris edge with the light on it where the covered eye should be:
+        # the eye was not covered, so the open eye need not be the fixing one.
+        return PhotoObservation(**common, status="REFUSED", refusal="covered_eye_visible",           # type: ignore[arg-type]
+                                refusal_detail=(f"The {'right' if covered == 'R' else 'left'} eye should be covered, "
+                                                "but its iris and the light's reflex are visible. Cover it fully "
+                                                "(a hand or card) and retake, the other eye looking at the light."),
+                                flags=flags), trace
+    lights = resolve_lights({e: spots[e] for e in read}, {e: views[e] for e in read})
+    for e in read:
         if lights[e].point is None and not lights[e].ambiguous and lights[e].refusal is None:
             lights[e].refusal = why_none[e]
         eyes[e] = _with_reflex(eyes[e], e, lights[e], gray, roll)                          # type: ignore[index]
-    if all(lights[e].light == "twin" for e in ("R", "L")):
+    if covered:
+        eyes[covered] = eyes[covered].model_copy(update={"reflex_refusal": "covered"})     # type: ignore[index]
+    if len(read) == 2 and all(lights[e].light == "twin" for e in read):
         flags.append("twin_light_reflex")
-    for e in ("R", "L"):
+    for e in read:
         if lights[e].ambiguous:
             # The spots fit more than one light model: which spot is the camera light's is not known here.
             flags.append(f"ambiguous_reflex_{e}")                             # type: ignore[arg-type]
@@ -307,6 +321,6 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
             flags.append(f"no_reflex_{e}")                                    # type: ignore[arg-type]
         if eyes[e].pupil_diameter_mm is None:                                 # type: ignore[index]
             flags.append(f"pupil_not_found_{e}")                              # type: ignore[arg-type]
-    if min(eyes["R"].iris_radius_px, eyes["L"].iris_radius_px) < float(kb.scalar("photo_min_iris_radius_px").value):    # type: ignore[arg-type,type-var]
+    if min(float(eyes[e].iris_radius_px) for e in read) < float(kb.scalar("photo_min_iris_radius_px").value):  # type: ignore[arg-type,index]
         flags.append("small_iris")
     return PhotoObservation(**common, status="OK", flags=flags), trace        # type: ignore[arg-type]

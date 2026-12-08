@@ -14,7 +14,7 @@
 import type { ExamEye, ExamGaze, NineGazeResult } from "@/lib/types";
 import {
   EXAMINER_GRID, EYE_WORD, POSITION_ARROW, POSITION_LABEL, REVIEW_LABEL, TIER_STYLE,
-  codeText, gazeParts, gazeSentence, muscleName, pdText, pdToDeg, reasonText, unapproved,
+  codeText, gazeParts, gazeSentence, muscleName, pdText, pdToDeg, postureParts, reasonText, unapproved,
 } from "@/lib/nineGaze";
 
 const EYES: ExamEye[] = ["R", "L"];
@@ -32,6 +32,8 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
   const strips = Object.fromEntries(result.photos.filter((p) => p.observation.take === 1).map((p) => [p.observation.position, p.images.strip]));
   const primary = result.photos.find(p => p.observation.position === "primary" && p.observation.take === 1);
   const eyes = result.measurements.eyes;
+  const ek = result.fixing_eye.eye_kappa;
+  const kappas = ek && Object.keys(ek).length ? ek : null;
   const findings = result.engine.findings.filter((f) => f.status === "REPORTED" ? f.abnormal : true);
   const actions = result.muscle_actions.filter((a) => a.state !== "NOT_READ");
   const drafts = c.draft_values_used;
@@ -79,6 +81,14 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
           <p>{c.comitance}</p>
           <p className="text-ink-600">{c.patterns.length ? c.patterns.join(" · ") : c.patterns_note}</p>
         </div>
+        {result.head_posture && (
+          <div className="col-span-2"><H>Head posture (own posture against straight ahead)</H>
+            {result.head_posture.status === "OK"
+              ? <p className="tabular">{postureParts(result.head_posture).map((p, i) =>
+                  <span key={p.label} className={p.beyond ? "font-semibold" : "text-ink-500"}>{i ? " · " : ""}{p.label} {p.text}{p.beyond ? "" : " (within error)"}</span>)}</p>
+              : <p className="text-ink-600">{result.head_posture.summary}</p>}
+          </div>
+        )}
         <div className="col-span-2 mt-1"><H>Possible underlying abnormality</H>
           {c.suspected.length === 0 ? <p className="text-ink-600">{c.suspected_note}</p> : (
             <ul className="space-y-0.5">
@@ -155,7 +165,7 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
               <table className="w-full tabular text-[10.5px]">
                 <thead className="text-ink-400"><tr className="border-b border-ink-200"><th className="text-left py-0.5">Lids and pupils</th><th className="text-right">Right</th><th className="text-right">Left</th></tr></thead>
                 <tbody>
-                  {([["Fissure height mm", "fissure_height_mm", 1], ["Lid to iris top mm", "scleral_show_mm", 1],
+                  {([["Fissure width mm", "fissure_width_mm", 1], ["Fissure height mm", "fissure_height_mm", 1], ["Lid to iris top mm", "scleral_show_mm", 1],
                      ["Pupil mm", "pupil_diameter_mm", 1], ["Fissure, adduction ÷ primary", "fissure_ratio_adduction", 2]] as const).map(([l, key, d]) => (
                     <tr key={key} className="border-b border-ink-50"><td className="py-0.5">{l}</td>
                       {EYES.map((e) => { const m = eyes[e]?.[key]; return <td key={e} className="text-right">{m ? `${m.value.toFixed(d)} ± ${m.error.toFixed(d)}` : "–"}</td>; })}
@@ -166,8 +176,16 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
                       {EYES.map((e) => { const m = eyes[e]?.ductions?.[dname]; return <td key={e} className="text-right">{m ? `${m.value.toFixed(2)} ± ${m.error.toFixed(2)}` : "–"}</td>; })}
                     </tr>
                   ))}
+                  {kappas && ([["Kappa, nasal mm (fellow covered)", "nasal_mm"], ["Kappa, down mm", "down_mm"]] as const).map(([l, key]) => (
+                    <tr key={key} className="border-b border-ink-50"><td className="py-0.5">{l}</td>
+                      {EYES.map((e) => { const m = kappas[e]?.[key]; return <td key={e} className="text-right">{m ? `${m.value >= 0 ? "+" : "−"}${Math.abs(m.value).toFixed(2)} ± ${m.error.toFixed(2)}` : "–"}</td>; })}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
+              {kappas && result.fixing_eye.kappa_difference_detail && (
+                <p className="text-[9.5px] text-ink-500 mt-1">{result.fixing_eye.kappa_difference_detail}</p>
+              )}
             </div>
           </div>
         </section>

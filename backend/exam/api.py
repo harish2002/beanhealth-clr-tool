@@ -200,6 +200,9 @@ _PHOTO_FIELDS = {
     "down_right": "down and to their right", "down_left": "down and to their left",
     "tilt_right": "looking straight, head tilted to the right shoulder",
     "tilt_left": "looking straight, head tilted to the left shoulder",
+    "cover_R": "right eye covered, the left eye looking at the light (measures the left eye's kappa)",
+    "cover_L": "left eye covered, the right eye looking at the light (measures the right eye's kappa)",
+    "head_posture": "the patient's own head posture, looking at the light — taken before the head is straightened",
 }
 
 
@@ -240,5 +243,5 @@ async def post_photos_analyse(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="Upload at least the primary (straight-ahead) photo, or one 3 × 3 composite.")
     if montage is not None:
-        photos = {k: v for k, v in photos.items() if k.startswith("tilt_")}
+        photos = {k: v for k, v in photos.items() if k.startswith(("tilt_", "cover_", "head_"))}
     return examine_photos(photos, composite=montage, with_images=images)

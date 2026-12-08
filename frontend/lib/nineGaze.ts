@@ -11,6 +11,7 @@ import type {
   ExamGaze,
   NineFinding,
   NineGazePosition,
+  NineHeadPosture,
   NineMeasured,
   NineReferralTier,
 } from "./types";
@@ -26,6 +27,10 @@ export const EXAMINER_GRID: ExamGaze[][] = [
 ];
 
 export const TILTS: NineGazePosition[] = ["tilt_right", "tilt_left"];
+/** Monocular fixation: cover one eye, the other looks at the light — each eye's own kappa. */
+export const COVERS: NineGazePosition[] = ["cover_L", "cover_R"];
+/** The patient's own head posture, before it is straightened for the straight-ahead photo. */
+export const POSTURE: NineGazePosition[] = ["head_posture"];
 
 export const POSITION_LABEL: Record<NineGazePosition, string> = {
   primary:    "Straight ahead",
@@ -39,6 +44,9 @@ export const POSITION_LABEL: Record<NineGazePosition, string> = {
   down_left:  "Down and to their left",
   tilt_right: "Head tilted to right shoulder",
   tilt_left:  "Head tilted to left shoulder",
+  cover_L:    "Left eye covered (right eye's kappa)",
+  cover_R:    "Right eye covered (left eye's kappa)",
+  head_posture: "Own head posture (before straightening)",
 };
 
 /** Arrow showing where the eyes should point in the photo (examiner's view: their right = image left). */
@@ -46,9 +54,24 @@ export const POSITION_ARROW: Record<NineGazePosition, string> = {
   primary: "●", right: "←", left: "→", up: "↑", down: "↓",
   up_right: "↖", up_left: "↗", down_right: "↙", down_left: "↘",
   tilt_right: "⤾", tilt_left: "⤿",
+  cover_L: "◐", cover_R: "◑", head_posture: "☺",
 };
 
 export const EYE_WORD: Record<ExamEye, string> = { R: "Right", L: "Left" };
+
+/** Head posture components in words: "16° ± 2.5° to the patient's left". */
+export function postureParts(hp: NineHeadPosture | null | undefined): { label: string; text: string; beyond: boolean }[] {
+  if (!hp || hp.status !== "OK") return [];
+  const a = (m: NineMeasured) => `${Math.abs(m.value).toFixed(0)}° ± ${m.error.toFixed(1)}°`;
+  const out: { label: string; text: string; beyond: boolean }[] = [];
+  if (hp.face_turn_deg) out.push({ label: "Face turn", beyond: hp.beyond_error.includes("face_turn"),
+    text: `${a(hp.face_turn_deg)} to the patient's ${hp.face_turn_deg.value > 0 ? "right" : "left"}` });
+  if (hp.head_tilt_deg) out.push({ label: "Head tilt", beyond: hp.beyond_error.includes("head_tilt"),
+    text: `${a(hp.head_tilt_deg)} toward the ${hp.head_tilt_deg.value > 0 ? "right" : "left"} shoulder` });
+  if (hp.chin_deg) out.push({ label: "Chin", beyond: hp.beyond_error.includes("chin"),
+    text: `${hp.chin_deg.value > 0 ? "up" : "down"} ${a(hp.chin_deg)}` });
+  return out;
+}
 
 export const fmt = (v: number | null | undefined, d = 1) =>
   v === null || v === undefined || Number.isNaN(v) ? "–" : v.toFixed(d);
