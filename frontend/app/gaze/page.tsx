@@ -49,11 +49,12 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
   const [posture, setPosture] = useState(false);
   const [lids, setLids] = useState(false);
   const [lang, setLang] = useState<GuideLang>("en");
+  const [protrusion, setProtrusion] = useState(false);
   const [takes, setTakes] = useState(2);
   const [auto, setAuto] = useState(true);
   const [voice, setVoice] = useState(true);
   const [shots, setShots] = useState<CameraPhotos>({});
-  const order = captureOrder(protocol, tilts, custom, covers, posture, lids);
+  const order = captureOrder(protocol, tilts, custom, covers, posture, lids, protrusion);
 
   function acceptCameraPhotos(p: CameraPhotos) {
     setShots(p);
@@ -161,6 +162,8 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
                       <input type="checkbox" checked={posture} onChange={(e) => setPosture(e.target.checked)} /> Own head posture (taken first)</label>
                     <label className="flex items-center gap-1.5" title="Taken last: both eyes gently closed — any gap left between the lids, in mm">
                       <input type="checkbox" checked={lids} onChange={(e) => setLids(e.target.checked)} /> Eyelid closure (taken last)</label>
+                    <label className="flex items-center gap-1.5" title="Head tilted back, eyes on the light: how much further forward one eye sits than the other (mm, relative only)">
+                      <input type="checkbox" checked={protrusion} onChange={(e) => setProtrusion(e.target.checked)} /> Protrusion view (chin up)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Take by itself when ready</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Spoken instructions</label>
                     <label className="flex items-center gap-1.5">Language

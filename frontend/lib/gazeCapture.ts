@@ -40,6 +40,8 @@ export const COVER_ORDER: NineGazePosition[] = ["cover_L", "cover_R"];
 export const POSTURE_ORDER: NineGazePosition[] = ["head_posture"];
 /** Eyes gently closed — taken last, after every open-eye photo. */
 export const LIDS_ORDER: NineGazePosition[] = ["lids_closed"];
+/** Head tilted back, eyes on the light: relative protrusion of the eyes. */
+export const PROTRUSION_ORDER: NineGazePosition[] = ["protrusion_view"];
 /** Five-direction head position: straight ahead, then the head turns with the eyes on the light. */
 export const HEAD_TURN_ORDER: NineGazePosition[] = ["head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down"];
 export const isHeadTurn = (p: NineGazePosition): boolean => p.startsWith("head_turn_");
@@ -60,7 +62,7 @@ export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
  * posture, before the head is straightened for the straight-ahead photo.
  */
 export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePosition[] = [],
-                             covers = false, posture = false, lids = false): NineGazePosition[] {
+                             covers = false, posture = false, lids = false, protrusion = false): NineGazePosition[] {
   const base = id === "nine" ? NINE_ORDER : id === "five" ? FIVE_ORDER
     : id === "headturn" ? ["primary" as NineGazePosition, ...HEAD_TURN_ORDER]
     : NINE_ORDER.filter((p) => p === "primary" || custom.includes(p));
@@ -68,8 +70,9 @@ export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePos
   const withCovers = covers || (id === "custom" && custom.some((p) => p.startsWith("cover_")));
   const withPosture = posture || (id === "custom" && custom.includes("head_posture"));
   const withLids = lids || (id === "custom" && custom.includes("lids_closed"));
+  const withProtrusion = protrusion || (id === "custom" && custom.includes("protrusion_view"));
   return [...(withPosture ? POSTURE_ORDER : []), ...base, ...(withTilts ? TILT_ORDER : []), ...(withCovers ? COVER_ORDER : []),
-          ...(withLids ? LIDS_ORDER : [])];
+          ...(withProtrusion ? PROTRUSION_ORDER : []), ...(withLids ? LIDS_ORDER : [])];
 }
 
 // ── Thresholds (interface, see the header) ──────────────────────────────────
@@ -207,6 +210,10 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
     const ok = Math.abs(p.yaw_deg) <= FACING_TOLERANCE_DEG && Math.abs(p.pitch_deg) <= FACING_TOLERANCE_DEG;
     add("head", ok, Math.abs(p.yaw_deg) > Math.abs(p.pitch_deg)
       ? "Turn the head to face the camera" : "Level the chin with the camera");
+  } else if (position === "protrusion_view") {
+    const ok = p.pitch_deg >= MIN_TURN_DEG && Math.abs(p.yaw_deg) <= FACING_TOLERANCE_DEG;
+    add("head", ok, Math.abs(p.yaw_deg) > FACING_TOLERANCE_DEG ? "Keep the face toward the camera"
+      : "Tilt the head further back — eyes stay on the light");
   } else if (isHeadTurn(position)) {
     // + yaw = face toward the patient's right; + pitch = chin up.
     const side = position === "head_turn_right" || position === "head_turn_left";
@@ -267,6 +274,7 @@ export function promptFor(position: NineGazePosition): { title: string; sub: str
     case "cover_L": return { title: "Cover the LEFT eye", sub: "The right eye looks at the light" };
     case "cover_R": return { title: "Cover the RIGHT eye", sub: "The left eye looks at the light" };
     case "lids_closed": return { title: "Close both eyes gently", sub: "As if asleep — don't squeeze. Head facing the camera" };
+    case "protrusion_view": return { title: "Tilt the head back", sub: "Chin up, eyes stay on the light" };
     case "head_turn_right": return { title: "Turn the face to their right", sub: "Eyes stay on the light" };
     case "head_turn_left": return { title: "Turn the face to their left", sub: "Eyes stay on the light" };
     case "head_turn_up": return { title: "Lift the chin", sub: "Eyes stay on the light" };

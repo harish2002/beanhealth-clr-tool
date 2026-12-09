@@ -521,7 +521,7 @@ export interface ExamResult {
 
 // cover_R / cover_L: one eye covered (named by the covered eye), the other looking at the light.
 // head_posture: the patient's own head posture, taken before the head is straightened.
-export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture" | "lids_closed"
+export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture" | "lids_closed" | "protrusion_view"
   | "head_turn_right" | "head_turn_left" | "head_turn_up" | "head_turn_down";
 
 export interface NineMeasured extends ExamMeasured { shared?: Record<string, number> }
@@ -721,6 +721,17 @@ export interface NineEyelidClosure {
   takes:        number;
 }
 
+/** Relative protrusion R − L from a tilted-head photo (mm, LOW confidence; no absolute exophthalmometry). */
+export interface NineProtrusion {
+  status:           "OK" | "NOT_MEASURED";
+  reason:           string | null;
+  source:           string | null;
+  difference_mm:    NineMeasured | null;   // + = right eye more prominent
+  pitch_change_deg: NineMeasured | null;
+  beyond_error:     boolean;
+  summary:          string;
+}
+
 export interface NineGazeResult {
   photos:               { observation: NinePhotoObservation; images: NineStepImages }[];   // every uploaded photo
   positions:            NinePhotoObservation[];   // averaged per position — what was measured
@@ -728,6 +739,7 @@ export interface NineGazeResult {
   fixing_eye:           NineFixingEye;
   head_posture?:        NineHeadPosture | null;
   eyelid_closure?:      NineEyelidClosure | null;
+  protrusion?:          NineProtrusion | null;
   cells:                NineCell[];
   excursions:           NineGazeExcursion[];
   muscle_actions:       NineMuscleAction[];

@@ -42,6 +42,7 @@ const PROMPT: Record<Local, Partial<Record<NineGazePosition, Text>> & { gaze: (d
     head_posture: { title: "விளக்கைப் பாருங்கள்", sub: "தலையை வழக்கம் போல் வைத்திருங்கள் — இப்போது நேராக்க வேண்டாம்" },
     cover_L: { title: "இடது கண்ணைக் கையால் மறைக்கவும்", sub: "வலது கண் விளக்கைப் பார்க்கட்டும்" },
     cover_R: { title: "வலது கண்ணைக் கையால் மறைக்கவும்", sub: "இடது கண் விளக்கைப் பார்க்கட்டும்" },
+    protrusion_view: { title: "தலையைப் பின்னால் சாய்க்கவும்", sub: "தாடை மேலே, கண்கள் விளக்கையே பார்க்கட்டும்" },
     head_turn_right: { title: "முகத்தை உங்கள் வலது பக்கம் திருப்புங்கள்", sub: "கண்கள் விளக்கையே பார்க்கட்டும்" },
     head_turn_left: { title: "முகத்தை உங்கள் இடது பக்கம் திருப்புங்கள்", sub: "கண்கள் விளக்கையே பார்க்கட்டும்" },
     head_turn_up: { title: "தாடையை மேலே உயர்த்துங்கள்", sub: "கண்கள் விளக்கையே பார்க்கட்டும்" },
@@ -56,6 +57,7 @@ const PROMPT: Record<Local, Partial<Record<NineGazePosition, Text>> & { gaze: (d
     head_posture: { title: "रोशनी की ओर देखिए", sub: "सिर वैसे ही रखिए जैसे आमतौर पर रखते हैं — अभी सीधा मत कीजिए" },
     cover_L: { title: "बाईं आँख को हाथ से ढकिए", sub: "दाईं आँख रोशनी की ओर देखे" },
     cover_R: { title: "दाईं आँख को हाथ से ढकिए", sub: "बाईं आँख रोशनी की ओर देखे" },
+    protrusion_view: { title: "सिर पीछे की ओर झुकाइए", sub: "ठोड़ी ऊपर, आँखें रोशनी पर ही रहें" },
     head_turn_right: { title: "चेहरा अपनी दाईं ओर घुमाइए", sub: "आँखें रोशनी पर ही रहें" },
     head_turn_left: { title: "चेहरा अपनी बाईं ओर घुमाइए", sub: "आँखें रोशनी पर ही रहें" },
     head_turn_up: { title: "ठोड़ी ऊपर उठाइए", sub: "आँखें रोशनी पर ही रहें" },
@@ -117,7 +119,7 @@ export function hintIn(check: Check, position: NineGazePosition, lang: GuideLang
     case "size": return h.size;
     case "head":
       if (position.startsWith("tilt_")) return h.tilt;
-      if (position.startsWith("head_turn_")) return h.turn;
+      if (position.startsWith("head_turn_") || position === "protrusion_view") return h.turn;
       if (position === "primary" || position === "lids_closed" || position.startsWith("cover_")) return h.facing;
       return h.still;
     case "gaze": return h.gaze(DIR[lang][position] ?? "");

@@ -104,12 +104,14 @@ from exam.models import (
 from exam.photos.models import (
     GAZE_DIRECTION,
     LIDS_CLOSED_POSITION,
+    PROTRUSION_POSITION,
     POSTURE_POSITION,
     CellDerivation,
     EyeExcursion,
     EyeKappa,
     FixingEye,
     EyelidClosure,
+    Protrusion,
     HeadPosture,
     GazeExcursion,
     MuscleAction,
@@ -117,7 +119,7 @@ from exam.photos.models import (
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.6.0"   # 1.6.0: eyelid closure (lid gap × straight-ahead fissure width); 1.5.0: head posture against the straight-ahead photo; 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
+PHOTO_MEASUREMENT_VERSION = "1.7.0"   # 1.7.0: relative protrusion from a tilted-head photo; 1.6.0: eyelid closure (lid gap × straight-ahead fissure width); 1.5.0: head posture against the straight-ahead photo; 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -421,6 +423,94 @@ def eyelid_closure(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Optional
              for e, g in gaps.items()]
     return EyelidClosure(status="OK", gap_mm=gaps, beyond_error=beyond,             # type: ignore[arg-type]
                          summary="Eyes gently closed — " + "; ".join(parts) + ".", takes=max(o.takes, 1))
+
+
+def _below_canthi_mm(eye: PhotoEye, ref_width_mm: float) -> Optional[float]:
+    """Iris centre's distance below the canthus-to-canthus line, mm (scaled by the eye's straight-ahead width)."""
+    (ax, ay), (bx, by) = eye.canthi_px
+    w = math.hypot(bx - ax, by - ay)
+    c = eye.iris_centre_px or eye.landmark_centre_px
+    if w <= 0 or c is None:
+        return None
+    mx, my = (ax + bx) / 2.0, (ay + by) / 2.0
+    # Unit normal to the canthal line, pointing down the image.
+    nx, ny = -(by - ay) / w, (bx - ax) / w
+    return ((c[0] - mx) * nx + (c[1] - my) * ny) * ref_width_mm / w
+
+
+def protrusion(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Optional[Protrusion]:
+    """
+    Relative protrusion R − L from a tilted-head photo (protrusion_view, else a
+    chin-up head turn). With the eyes on the light each iris centre projects
+    its globe centre, so with y0 / y the iris centre below the canthal line in
+    the straight-ahead / tilted photo and Δθ the chin-up pitch change:
+        (d_R − d_L) = [(y0_R − y0_L)·cos Δθ − (y_R − y_L)] / sin Δθ
+    Error: canthus and iris-centre landmark error in all four readings, the
+    fissure-width scale, and the pitch error (propagated numerically).
+    """
+    o = photos.get(PROTRUSION_POSITION)
+    source = PROTRUSION_POSITION
+    if o is None:
+        turned = photos.get("down")
+        if turned is not None and "from_head_turn" in turned.flags:
+            o, source = turned, "head_turn_up"
+        elif photos.get("head_turn_up") is not None:
+            o, source = photos["head_turn_up"], "head_turn_up"
+    if o is None:
+        return None
+    primary = photos.get("primary")
+    if not o.eyes or o.head_pose is None:
+        return Protrusion(status="NOT_MEASURED", reason="no_face", source=source,
+                          summary="Protrusion not measured: no face was found in the tilted-head photo.")
+    if not _ok(primary) or primary.head_pose is None:                       # type: ignore[union-attr]
+        return Protrusion(status="NOT_MEASURED", reason="no_straight_ahead_photo", source=source,
+                          summary="Protrusion not measured: it is read against the straight-ahead photo, "
+                                  "which could not be read.")
+    dtheta = o.head_pose.pitch_deg - primary.head_pose.pitch_deg            # type: ignore[union-attr]
+    pitch = Measured(value=dtheta, error=kb.head_pose_deg, confidence="MODERATE")
+    if abs(dtheta) <= kb.k * kb.head_pose_deg:
+        return Protrusion(status="NOT_MEASURED", reason="head_not_tilted", source=source, pitch_change_deg=pitch,
+                          summary=(f"Protrusion not measured: the head tilted {dtheta:+.0f}° against the "
+                                   f"straight-ahead photo, within {kb.k:g} × its ±{kb.head_pose_deg:.1f}° error. "
+                                   "Tilt the head back further, eyes on the light."))
+    widths = {e: fissure_width(primary.eyes[e], kb) for e in EYES if e in primary.eyes}  # type: ignore[union-attr]
+    if any(widths.get(e) is None for e in EYES) or any(e not in o.eyes for e in EYES):
+        return Protrusion(status="NOT_MEASURED", reason="no_fissure_width", source=source, pitch_change_deg=pitch,
+                          summary="Protrusion not measured: the eye corners could not be read in both photos.")
+    y0 = {e: _below_canthi_mm(primary.eyes[e], widths[e].value) for e in EYES}  # type: ignore[union-attr]
+    y1 = {e: _below_canthi_mm(o.eyes[e], widths[e].value) for e in EYES}        # type: ignore[union-attr]
+    if any(v is None for v in (*y0.values(), *y1.values())):
+        return Protrusion(status="NOT_MEASURED", reason="no_fissure_width", source=source, pitch_change_deg=pitch,
+                          summary="Protrusion not measured: an iris centre could not be placed.")
+
+    def diff(theta_deg: float) -> float:
+        t = math.radians(theta_deg)
+        return ((y0["R"] - y0["L"]) * math.cos(t) - (y1["R"] - y1["L"])) / math.sin(t)  # type: ignore[operator]
+
+    value = diff(dtheta)
+    s = abs(math.sin(math.radians(dtheta)))
+    c = math.cos(math.radians(dtheta))
+
+    def px_mm(obs: PhotoObservation, e: str) -> float:
+        (ax, ay), (bx, by) = obs.eyes[e].canthi_px                       # type: ignore[index]
+        return widths[e].value / max(math.hypot(bx - ax, by - ay), 1e-6)  # type: ignore[union-attr]
+
+    # Each reading: the canthal line (two canthi) and the iris centre, each landmark_px.
+    e_y0 = [math.sqrt(1.5) * kb.landmark_px * px_mm(primary, e) for e in EYES]   # type: ignore[arg-type]
+    e_y1 = [math.sqrt(1.5) * kb.landmark_px * px_mm(o, e) for e in EYES]
+    landmark = math.sqrt(c * c * sum(v * v for v in e_y0) + sum(v * v for v in e_y1)) / s
+    tilt = abs(diff(dtheta + kb.head_pose_deg) - diff(dtheta - kb.head_pose_deg)) / 2.0
+    scale = abs(value) * max(widths[e].error / widths[e].value for e in EYES)  # type: ignore[union-attr]
+    err = math.sqrt(landmark ** 2 + tilt ** 2 + scale ** 2)
+    m = Measured(value=value, error=err, confidence="LOW")
+    beyond = abs(value) > kb.k * err
+    side = "right" if value > 0 else "left"
+    summary = (f"The {side} eye sits {abs(value):.1f} ± {err:.1f} mm further forward than the other "
+               f"(head tilted {dtheta:+.0f}°; relative only, LOW confidence)." if beyond else
+               f"No protrusion difference between the eyes beyond {kb.k:g} × its error "
+               f"(R − L {value:+.1f} ± {err:.1f} mm, head tilted {dtheta:+.0f}°).")
+    return Protrusion(status="OK", source=source, difference_mm=m, pitch_change_deg=pitch,
+                      beyond_error=beyond, summary=summary)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -961,7 +1051,8 @@ def apply_label_checks(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Dict
             # Tilt and head-posture photos move the head on purpose.
             # Head turns move the head on purpose (the eyes stay on the light).
             if change is not None and change > kb.head_still_deg and not pos.startswith(("tilt", "head_turn")) \
-                    and pos not in (POSTURE_POSITION, LIDS_CLOSED_POSITION) and "from_head_turn" not in o.flags:
+                    and pos not in (POSTURE_POSITION, LIDS_CLOSED_POSITION, PROTRUSION_POSITION) \
+                    and "from_head_turn" not in o.flags:
                 extra.append("head_moved")
         out[pos] = o.model_copy(update={"flags": list(dict.fromkeys([*o.flags, *extra]))}) if extra else o
     return out

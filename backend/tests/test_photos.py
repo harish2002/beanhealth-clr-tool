@@ -964,3 +964,49 @@ def test_head_turn_photo_is_read_as_its_gaze(kb):
     assert "head_turn_right" not in by_pos and "left" in by_pos
     assert "from_head_turn" in by_pos["left"].flags
     assert "head_moved" not in by_pos["left"].flags
+
+
+# ─────────────────────────────────────────────────────────────
+# Relative protrusion (tilted-head photo)
+# ─────────────────────────────────────────────────────────────
+
+def protrusion_photo(obs: Dict[str, PhotoObservation], pitch: float, lift_r_px: float) -> Dict[str, PhotoObservation]:
+    """Primary facing the camera; a chin-up photo with the right iris lifted by lift_r_px against its canthi."""
+    p = obs["primary"]
+    eyes = dict(p.eyes)
+    r = eyes["R"]
+    c = r.iris_centre_px or r.landmark_centre_px
+    eyes["R"] = r.model_copy(update={"iris_centre_px": (c[0], c[1] - lift_r_px)})
+    view = p.model_copy(update={"position": "protrusion_view", "eyes": eyes,
+                                "head_pose": HeadPose(yaw_deg=0, pitch_deg=pitch, roll_deg=0)})
+    return {**obs, "protrusion_view": view}
+
+
+class TestProtrusion:
+
+    def test_lifted_right_iris_reads_right_more_prominent(self, kb, pkb):
+        from exam.photos.measure import protrusion, fissure_width
+        import math as m
+        obs = protrusion_photo(photos(pkb, ortho), pitch=30.0, lift_r_px=40.0)
+        pr = protrusion(obs, pkb)
+        assert pr.status == "OK" and pr.source == "protrusion_view"
+        r = obs["primary"].eyes["R"]
+        (ax, ay), (bx, by) = r.canthi_px
+        mm = 40.0 * fissure_width(r, pkb).value / m.hypot(bx - ax, by - ay)
+        assert pr.difference_mm.value == pytest.approx(mm / m.sin(m.radians(30.0)), rel=0.02)
+        assert pr.difference_mm.confidence == "LOW" and pr.difference_mm.error > 0
+        assert pr.beyond_error and "right eye sits" in pr.summary
+
+    def test_equal_eyes_are_within_error(self, kb, pkb):
+        from exam.photos.measure import protrusion
+        pr = protrusion(protrusion_photo(photos(pkb, ortho), pitch=30.0, lift_r_px=0.0), pkb)
+        assert pr.status == "OK" and abs(pr.difference_mm.value) < 1e-6 and not pr.beyond_error
+
+    def test_needs_a_real_tilt(self, kb, pkb):
+        from exam.photos.measure import protrusion
+        pr = protrusion(protrusion_photo(photos(pkb, ortho), pitch=2.0, lift_r_px=10.0), pkb)
+        assert pr.status == "NOT_MEASURED" and pr.reason == "head_not_tilted"
+
+    def test_absent_without_photo(self, kb, pkb):
+        from exam.photos.measure import protrusion
+        assert protrusion(photos(pkb, ortho), pkb) is None

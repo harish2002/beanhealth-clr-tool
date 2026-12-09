@@ -93,6 +93,10 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
           <div className="col-span-2"><H>Eyelid closure (eyes gently closed, LOW confidence)</H>
             <p className="text-ink-600">{result.eyelid_closure.summary}</p></div>
         )}
+        {result.protrusion && (
+          <div className="col-span-2"><H>Relative protrusion (R − L, head tilted back, LOW confidence)</H>
+            <p className="text-ink-600">{result.protrusion.summary}</p></div>
+        )}
         <div className="col-span-2 mt-1"><H>Possible underlying abnormality</H>
           {c.suspected.length === 0 ? <p className="text-ink-600">{c.suspected_note}</p> : (
             <ul className="space-y-0.5">

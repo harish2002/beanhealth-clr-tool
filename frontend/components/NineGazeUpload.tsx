@@ -208,7 +208,8 @@ export default function NineGazeUpload({ value, onChange }: {
 
       <div>
         <p className="text-[12px] text-ink-500 mb-2">
-          Optional — both eyes gently closed, head facing the camera (any gap left between the lids, in mm):
+          Optional — both eyes gently closed, head facing the camera (any gap left between the lids, in mm); and the
+          head tilted back, chin up, eyes on the light (relative protrusion of the eyes, right minus left):
         </p>
         <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-[640px]">
           {LIDS.map((pos) => (

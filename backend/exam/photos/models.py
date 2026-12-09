@@ -47,10 +47,14 @@ LIDS_CLOSED_POSITION = "lids_closed"
 # stands in for the gaze the eyes then hold in the orbit (face turned to the
 # patient's right → eyes to their left in the orbit; chin up → eyes down).
 HEAD_TURN_POSITIONS: Tuple[str, ...] = ("head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down")
+# Protrusion view: the head tilted back (chin up), eyes on the light. Seen at
+# an angle, a globe that sits further forward moves further up the image
+# against its canthi: the R − L difference is a relative protrusion.
+PROTRUSION_POSITION = "protrusion_view"
 HEAD_TURN_GAZE: Dict[str, str] = {"head_turn_right": "left", "head_turn_left": "right",
                                   "head_turn_up": "down", "head_turn_down": "up"}
 ALL_POSITIONS: Tuple[str, ...] = (GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS
-                                  + (POSTURE_POSITION, LIDS_CLOSED_POSITION) + HEAD_TURN_POSITIONS)
+                                  + (POSTURE_POSITION, LIDS_CLOSED_POSITION, PROTRUSION_POSITION) + HEAD_TURN_POSITIONS)
 
 
 def reflex_eyes(position: str) -> Tuple[Eye, ...]:
@@ -357,6 +361,24 @@ class EyelidClosure(Strict):
     takes: int = 0
 
 
+class Protrusion(Strict):
+    """
+    Relative eye protrusion (exophthalmos asymmetry), right minus left, mm:
+    from how far each globe moves against its canthi between the
+    straight-ahead photo and a photo with the head tilted (chin up), the eyes
+    on the light. Only the difference between the eyes is measured (no
+    absolute Hertel value). LOW confidence: not validated against an
+    exophthalmometer; no clinical threshold is applied.
+    """
+    status: Literal["OK", "NOT_MEASURED"]
+    reason: Optional[str] = None      # no_face, no_straight_ahead_photo, head_not_tilted, no_fissure_width
+    source: Optional[str] = None      # the photo it was read from
+    difference_mm: Optional[Measured] = None   # + = right eye more prominent
+    pitch_change_deg: Optional[Measured] = None
+    beyond_error: bool = False
+    summary: str = ""
+
+
 class PhotoExamResult(Strict):
     photos: List[PhotoResult]                 # every uploaded photo (several per position possible)
     positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
@@ -364,6 +386,7 @@ class PhotoExamResult(Strict):
     fixing_eye: FixingEye
     head_posture: Optional[HeadPosture] = None
     eyelid_closure: Optional[EyelidClosure] = None
+    protrusion: Optional[Protrusion] = None
     cells: List[CellDerivation]
     excursions: List[GazeExcursion]
     muscle_actions: List[MuscleAction]

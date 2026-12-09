@@ -441,6 +441,31 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             <p className="text-[11.5px] text-ink-500">{result.eyelid_closure.summary} Face-mesh lids on closed eyes are not validated (LOW confidence).</p>
           </div>
         )}
+        {result.protrusion && (
+          <div className="mt-4 rounded-xl border border-ink-100 p-3.5 max-w-xl">
+            <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400 font-semibold mb-2">Protrusion — right minus left, head tilted back</p>
+            {result.protrusion.status === "OK" && result.protrusion.difference_mm ? (
+              <table className="text-[12.5px] tabular mb-2">
+                <tbody>
+                  <tr className="border-b border-ink-50">
+                    <td className="py-1 pr-6 text-ink-700">Relative protrusion (R − L)</td>
+                    <td className={result.protrusion.beyond_error ? "font-semibold text-ink-900" : "text-ink-500"}>
+                      {signed(result.protrusion.difference_mm.value, 1)} ± {result.protrusion.difference_mm.error.toFixed(1)} mm</td>
+                    <td className="pl-4 text-[11px] text-ink-400">{result.protrusion.beyond_error ? "beyond measurement error" : "within error"}</td>
+                  </tr>
+                  {result.protrusion.pitch_change_deg && (
+                    <tr className="border-b border-ink-50">
+                      <td className="py-1 pr-6 text-ink-700">Head tilt used</td>
+                      <td className="text-ink-500">{signed(result.protrusion.pitch_change_deg.value, 0)}° ± {result.protrusion.pitch_change_deg.error.toFixed(1)}°</td>
+                      <td />
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            ) : null}
+            <p className="text-[11.5px] text-ink-500">{result.protrusion.summary} Relative only — not an exophthalmometer reading.</p>
+          </div>
+        )}
       </Step>
 
       <Step n={7} title="Rules engine"

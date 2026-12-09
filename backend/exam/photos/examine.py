@@ -37,6 +37,7 @@ from exam.photos.measure import (
     apply_label_checks,
     eyelid_closure,
     head_posture,
+    protrusion,
     measure_photos,
 )
 from exam.models import Measured
@@ -48,7 +49,7 @@ from utils.image_utils import downscale_if_needed
 
 # 1.2.0: every photo read at the straight-ahead mm scale (exam.photos.scale) —
 # the traced iris shrinks in eccentric gaze and inflated their mm readings.
-PHOTO_EXAM_VERSION = "1.8.0"   # 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
+PHOTO_EXAM_VERSION = "1.9.0"   # 1.9.0: protrusion view; 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
 # Photos averaged per position at most (engineering limit: upload size and time).
 MAX_PHOTOS_PER_POSITION = 3
 
@@ -71,6 +72,10 @@ POSTURE_LIMITATION = ("Head posture is measured against the straight-ahead photo
 
 LIDS_LIMITATION = ("Eyelid closure is read from the face mesh's lid contours, which are not validated on closed "
                    "eyes (LOW confidence); no lagophthalmos threshold is applied.")
+
+PROTRUSION_LIMITATION = ("Protrusion is the difference between the eyes only (no absolute exophthalmometry), "
+                         "from face-mesh canthi and iris centres in a tilted-head photo; it assumes both eyes "
+                         "look at the light and is not validated against an exophthalmometer (LOW confidence).")
 
 LIMITATIONS = [
     "At most three photos per gaze are averaged; fixation on each target is not verified, and photos "
@@ -180,6 +185,7 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     measurements, fix, cells, excursions, actions = measure_photos(obs, pkb)
     posture = head_posture(obs, pkb)
     lids = eyelid_closure(obs, pkb)
+    prom = protrusion(obs, pkb)
     engine = evaluate(measurements, kb)
     drafts = draft_entries(engine, kb, MEASUREMENT_KB_IDS)
     classification = classify(measurements, engine, actions, fix, kb, drafts, photographed=list(obs), turned=list(turned))
@@ -193,12 +199,13 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     ratio = pkb.ratio
     return PhotoExamResult(
         photos=results, positions=[obs[p] for p in order], layout_note=layout_note, fixing_eye=fix,
-        head_posture=posture, eyelid_closure=lids, cells=cells, excursions=excursions,
+        head_posture=posture, eyelid_closure=lids, protrusion=prom, cells=cells, excursions=excursions,
         muscle_actions=actions, measurements=measurements, engine=engine, classification=classification,
         hirschberg_pd_per_mm=Measured(value=ratio, error=pkb.ratio_sd, confidence="MODERATE"),
         limitations=[KAPPA_MEASURED if (t == KAPPA_ASSUMED and fix.kappa_difference_h is not None) else t
                      for t in LIMITATIONS] + ([POSTURE_LIMITATION] if posture is not None else [])
-                    + ([LIDS_LIMITATION] if lids is not None else []),
+                    + ([LIDS_LIMITATION] if lids is not None else [])
+                    + ([PROTRUSION_LIMITATION] if prom is not None else []),
         versions={"photo_exam": PHOTO_EXAM_VERSION, "photo_extract": PHOTO_EXTRACT_VERSION,
                   "photo_measurement": PHOTO_MEASUREMENT_VERSION, "engine": ENGINE_VERSION,
                   "kb": kb.version, "kb_sha256": kb.sha256},

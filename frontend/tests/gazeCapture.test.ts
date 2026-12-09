@@ -152,3 +152,11 @@ test("five-direction head turns: straight ahead then four turns, head must turn,
   assert.ok(!c.some((x) => x.id === "gaze"));
   assert.equal(c.find((x) => x.id === "reflex")?.ok, false);
 });
+
+test("protrusion view: chin up at least 15°, face toward the camera", () => {
+  const order = captureOrder("five", false, [], false, false, true, true);
+  assert.deepEqual(order.slice(-2), ["protrusion_view", "lids_closed"]);
+  assert.equal(frameChecks("protrusion_view", state(face(), pose(0, 22, 0)), null).find((c) => c.id === "head")?.ok, true);
+  assert.equal(frameChecks("protrusion_view", state(face(), pose(0, 8, 0)), null).find((c) => c.id === "head")?.ok, false);
+  assert.equal(frameChecks("protrusion_view", state(face(), pose(20, 22, 0)), null).find((c) => c.id === "head")?.ok, false);
+});

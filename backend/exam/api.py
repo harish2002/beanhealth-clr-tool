@@ -204,6 +204,7 @@ _PHOTO_FIELDS = {
     "cover_L": "left eye covered, the right eye looking at the light (measures the right eye's kappa)",
     "head_posture": "the patient's own head posture, looking at the light — taken before the head is straightened",
     "lids_closed": "both eyes gently closed, head facing the camera (measures any gap left between the lids)",
+    "protrusion_view": "head tilted back (chin up), eyes on the light (relative protrusion of the eyes, R − L)",
     "head_turn_right": "eyes on the light, face turned to the patient's right (stands in for the left gaze)",
     "head_turn_left": "eyes on the light, face turned to the patient's left (stands in for the right gaze)",
     "head_turn_up": "eyes on the light, chin up (stands in for the down gaze)",
@@ -248,5 +249,5 @@ async def post_photos_analyse(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="Upload at least the primary (straight-ahead) photo, or one 3 × 3 composite.")
     if montage is not None:
-        photos = {k: v for k, v in photos.items() if k.startswith(("tilt_", "cover_", "head_", "lids_"))}
+        photos = {k: v for k, v in photos.items() if k.startswith(("tilt_", "cover_", "head_", "lids_", "protrusion_"))}
     return examine_photos(photos, composite=montage, with_images=images)

@@ -32,7 +32,7 @@ export const COVERS: NineGazePosition[] = ["cover_L", "cover_R"];
 /** The patient's own head posture, before it is straightened for the straight-ahead photo. */
 export const POSTURE: NineGazePosition[] = ["head_posture"];
 /** Both eyes gently closed: any gap left between the lids. */
-export const LIDS: NineGazePosition[] = ["lids_closed"];
+export const LIDS: NineGazePosition[] = ["lids_closed", "protrusion_view"];
 /** Five-direction head position: the eyes stay on the light while the head turns. */
 export const HEAD_TURNS: NineGazePosition[] = ["head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down"];
 
@@ -52,6 +52,7 @@ export const POSITION_LABEL: Record<NineGazePosition, string> = {
   cover_R:    "Right eye covered (left eye's kappa)",
   head_posture: "Own head posture (before straightening)",
   lids_closed:  "Eyes gently closed",
+  protrusion_view: "Head tilted back (protrusion)",
   head_turn_right: "Face turned to their right",
   head_turn_left:  "Face turned to their left",
   head_turn_up:    "Chin up",
@@ -63,7 +64,7 @@ export const POSITION_ARROW: Record<NineGazePosition, string> = {
   primary: "●", right: "←", left: "→", up: "↑", down: "↓",
   up_right: "↖", up_left: "↗", down_right: "↙", down_left: "↘",
   tilt_right: "⤾", tilt_left: "⤿",
-  cover_L: "◐", cover_R: "◑", head_posture: "☺", lids_closed: "◡",
+  cover_L: "◐", cover_R: "◑", head_posture: "☺", lids_closed: "◡", protrusion_view: "⌃",
   head_turn_right: "↶", head_turn_left: "↷", head_turn_up: "⤒", head_turn_down: "⤓",
 };
 
