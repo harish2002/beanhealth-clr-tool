@@ -42,6 +42,7 @@ from exam.photos.measure import (
 )
 from exam.models import Measured
 from exam.photos.scale import rescale_to_primary
+from exam.photos.compare import snapshot
 from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, HEAD_TURN_GAZE, PhotoExamResult, PhotoObservation, PhotoResult,
                                  StepImages)
 from utils.constants import FULL_RES_MAX_DIMENSION
@@ -49,7 +50,7 @@ from utils.image_utils import downscale_if_needed
 
 # 1.2.0: every photo read at the straight-ahead mm scale (exam.photos.scale) —
 # the traced iris shrinks in eccentric gaze and inflated their mm readings.
-PHOTO_EXAM_VERSION = "1.9.0"   # 1.9.0: protrusion view; 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
+PHOTO_EXAM_VERSION = "1.10.0"   # 1.10.0: exam snapshot for before / after comparison; 1.9.0: protrusion view; 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
 # Photos averaged per position at most (engineering limit: upload size and time).
 MAX_PHOTOS_PER_POSITION = 3
 
@@ -197,7 +198,7 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
             pics = step_images(img, o, trace) if with_images else None
             results.append(PhotoResult(observation=o, images=pics or StepImages()))
     ratio = pkb.ratio
-    return PhotoExamResult(
+    result = PhotoExamResult(
         photos=results, positions=[obs[p] for p in order], layout_note=layout_note, fixing_eye=fix,
         head_posture=posture, eyelid_closure=lids, protrusion=prom, cells=cells, excursions=excursions,
         muscle_actions=actions, measurements=measurements, engine=engine, classification=classification,
@@ -210,3 +211,4 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
                   "photo_measurement": PHOTO_MEASUREMENT_VERSION, "engine": ENGINE_VERSION,
                   "kb": kb.version, "kb_sha256": kb.sha256},
     )
+    return result.model_copy(update={"snapshot": snapshot(result)})

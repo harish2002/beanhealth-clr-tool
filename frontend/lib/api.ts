@@ -10,7 +10,7 @@
  */
 
 import axios, { AxiosError } from "axios";
-import type {
+import type { NineExamComparison, NineExamSnapshot,
   AnalyseResponse,
   BatchResponse,
   ClientMeasurement,
@@ -324,6 +324,31 @@ export async function postExamReport(
  * and returns every step of the analysis. Photos are processed in memory on
  * the server and discarded with the request.
  */
+/** Before / after: two saved exam files; the server compares them and stores nothing. */
+export async function compareNineGaze(before: NineExamSnapshot, after: NineExamSnapshot): Promise<NineExamComparison> {
+  try {
+    const r = await axios.post<NineExamComparison>(`${API_URL}/exam/photos/compare`, { before, after }, { timeout: 30_000 });
+    return r.data;
+  } catch (err) {
+    throw examError(err);
+  }
+}
+
+/** Reads a saved exam file; throws a plain message when it is not one. */
+export async function readExamFile(file: File): Promise<NineExamSnapshot> {
+  let data: unknown;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    throw new Error("That file is not a saved exam (not JSON).");
+  }
+  const d = data as Partial<NineExamSnapshot> | null;
+  if (!d || d.kind !== "beanhealth-photo-exam-snapshot" || typeof d.values !== "object") {
+    throw new Error("That file is not a saved BeanHealth exam.");
+  }
+  return d as NineExamSnapshot;
+}
+
 export async function analyseNineGaze(
   photos:    Partial<Record<NineGazePosition, File[]>>,
   composite: File | null,

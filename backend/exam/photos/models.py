@@ -379,6 +379,26 @@ class Protrusion(Strict):
     summary: str = ""
 
 
+SNAPSHOT_KIND = "beanhealth-photo-exam-snapshot"
+SNAPSHOT_VERSION = "1.0.0"
+
+
+class ExamSnapshot(Strict):
+    """
+    An exam's measured values, each with its error, for a later before / after
+    comparison (exam.photos.compare). No images, no name, no birth date: the
+    person keeps it on their own device.
+    """
+    kind: Literal["beanhealth-photo-exam-snapshot"] = SNAPSHOT_KIND
+    snapshot_version: str = SNAPSHOT_VERSION
+    taken_at: str                              # ISO 8601, when the exam was analysed
+    protocol: str = ""
+    referral_tier: str = ""
+    headline: str = ""
+    values: Dict[str, Measured] = Field(default_factory=dict)   # e.g. cell.primary.horizontal_pd, lids.R
+    versions: Dict[str, str] = Field(default_factory=dict)
+
+
 class PhotoExamResult(Strict):
     photos: List[PhotoResult]                 # every uploaded photo (several per position possible)
     positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
@@ -387,6 +407,7 @@ class PhotoExamResult(Strict):
     head_posture: Optional[HeadPosture] = None
     eyelid_closure: Optional[EyelidClosure] = None
     protrusion: Optional[Protrusion] = None
+    snapshot: Optional[ExamSnapshot] = None    # the measured values alone, to save for a later comparison
     cells: List[CellDerivation]
     excursions: List[GazeExcursion]
     muscle_actions: List[MuscleAction]

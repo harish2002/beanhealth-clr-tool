@@ -732,6 +732,37 @@ export interface NineProtrusion {
   summary:          string;
 }
 
+/** An exam's measured values with their errors — no images, no name — saved for a later comparison. */
+export interface NineExamSnapshot {
+  kind:             "beanhealth-photo-exam-snapshot";
+  snapshot_version: string;
+  taken_at:         string;
+  protocol:         string;
+  referral_tier:    string;
+  headline:         string;
+  values:           Record<string, NineMeasured>;
+  versions:         Record<string, string>;
+}
+
+export interface NineChange {
+  key:          string;
+  label:        string;
+  unit:         string;
+  before:       NineMeasured | null;
+  after:        NineMeasured | null;
+  change:       NineMeasured | null;   // after − before
+  beyond_error: boolean;
+}
+
+export interface NineExamComparison {
+  before_taken_at:   string;
+  after_taken_at:    string;
+  decision_margin_k: number;
+  changes:           NineChange[];
+  summary:           string;
+  notes:             string[];
+}
+
 export interface NineGazeResult {
   photos:               { observation: NinePhotoObservation; images: NineStepImages }[];   // every uploaded photo
   positions:            NinePhotoObservation[];   // averaged per position — what was measured
@@ -740,6 +771,7 @@ export interface NineGazeResult {
   head_posture?:        NineHeadPosture | null;
   eyelid_closure?:      NineEyelidClosure | null;
   protrusion?:          NineProtrusion | null;
+  snapshot?:            NineExamSnapshot | null;
   cells:                NineCell[];
   excursions:           NineGazeExcursion[];
   muscle_actions:       NineMuscleAction[];

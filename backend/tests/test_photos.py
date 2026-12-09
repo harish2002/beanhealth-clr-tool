@@ -1010,3 +1010,55 @@ class TestProtrusion:
     def test_absent_without_photo(self, kb, pkb):
         from exam.photos.measure import protrusion
         assert protrusion(photos(pkb, ortho), pkb) is None
+
+
+# ─────────────────────────────────────────────────────────────
+# Before / after comparison
+# ─────────────────────────────────────────────────────────────
+
+class TestCompare:
+
+    @staticmethod
+    def snap(values, taken="2026-01-01T00:00:00+00:00", version="1.10.0"):
+        from exam.photos.models import ExamSnapshot
+        from exam.models import Measured
+        return ExamSnapshot(taken_at=taken, values={k: Measured(value=v, error=e, confidence="MODERATE")
+                                                    for k, (v, e) in values.items()},
+                            versions={"photo_exam": version})
+
+    def test_change_beyond_k_error_counts(self, kb):
+        from exam.photos.compare import compare
+        before = self.snap({"cell.primary.horizontal_pd": (30.0, 3.0), "cell.primary.vertical_pd": (0.0, 2.0)})
+        after = self.snap({"cell.primary.horizontal_pd": (4.0, 3.0), "cell.primary.vertical_pd": (1.0, 2.0)})
+        r = compare(before, after, kb)
+        h = next(c for c in r.changes if c.key == "cell.primary.horizontal_pd")
+        assert h.change.value == pytest.approx(-26.0) and h.change.error == pytest.approx(math.hypot(3, 3))
+        assert h.beyond_error and "Straight ahead" in h.label and h.unit == "PD"
+        v = next(c for c in r.changes if c.key == "cell.primary.vertical_pd")
+        assert not v.beyond_error
+        assert "1 of 2 values changed" in r.summary
+
+    def test_value_in_one_exam_only_has_no_change(self, kb):
+        from exam.photos.compare import compare
+        r = compare(self.snap({"lids.R": (1.0, 0.5)}), self.snap({"protrusion.difference": (2.0, 1.0)}, version="1.11.0"), kb)
+        assert all(c.change is None for c in r.changes) and len(r.changes) == 2
+        assert "share no measured value" in r.summary
+        assert any("different versions" in n for n in r.notes)
+
+    def test_snapshot_holds_no_images_or_identity(self, kb, pkb):
+        from exam.photos.models import ExamSnapshot
+        fields = set(ExamSnapshot.model_fields)
+        assert not fields & {"name", "patient", "images", "photos", "birth_date", "age"}
+
+
+def test_compare_endpoint_stores_nothing_and_returns_changes():
+    from fastapi.testclient import TestClient
+    from main import app
+    snap = lambda v: {"kind": "beanhealth-photo-exam-snapshot", "taken_at": "2026-01-01T00:00:00+00:00",
+                      "values": {"cell.primary.horizontal_pd": {"value": v, "error": 2.0, "confidence": "MODERATE"}}}
+    r = TestClient(app).post("/exam/photos/compare", json={"before": snap(20.0), "after": snap(2.0)})
+    assert r.status_code == 200, r.text
+    c = r.json()["changes"][0]
+    assert c["beyond_error"] and c["change"]["value"] == pytest.approx(-18.0)
+    bad = TestClient(app).post("/exam/photos/compare", json={"before": {"kind": "other"}, "after": snap(1.0)})
+    assert bad.status_code == 422

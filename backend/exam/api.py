@@ -39,7 +39,10 @@ from exam.models import Protocol, Strict
 from exam.report import ExamReport, ReportPatient, build_report, render_html, render_pdf
 from exam.qc import SessionQC, run_qc
 from exam.photos import PhotoExamResult, examine_photos
+from exam.kb.loader import load_kb
+from exam.photos.compare import ExamComparison, compare
 from exam.photos.examine import MAX_PHOTOS_PER_POSITION
+from exam.photos.models import ExamSnapshot
 from exam.tier2 import CoverTestResult, CoverTestSession, analyse_cover_test
 from utils.image_utils import downscale_if_needed, load_image_from_bytes
 
@@ -210,6 +213,17 @@ _PHOTO_FIELDS = {
     "head_turn_up": "eyes on the light, chin up (stands in for the down gaze)",
     "head_turn_down": "eyes on the light, chin down (stands in for the up gaze)",
 }
+
+
+class CompareRequest(Strict):
+    before: ExamSnapshot
+    after: ExamSnapshot
+
+
+@router.post("/photos/compare", response_model=ExamComparison)
+def post_photos_compare(req: CompareRequest) -> ExamComparison:
+    """Before / after: two saved exam snapshots (measured values only, nothing stored), change ± error each."""
+    return compare(req.before, req.after, load_kb())
 
 
 @router.post("/photos/analyse", response_model=PhotoExamResult, openapi_extra={"requestBody": {"content": {

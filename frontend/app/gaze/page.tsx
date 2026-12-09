@@ -16,6 +16,7 @@ import { TopBar } from "@/components/ui/Chrome";
 import NineGazeUpload, { type NineGazeUploadValue } from "@/components/NineGazeUpload";
 import NineGazeSteps from "@/components/NineGazeSteps";
 import NineGazeReport from "@/components/NineGazeReport";
+import NineGazeCompare from "@/components/NineGazeCompare";
 import NineGazeCamera, { type CameraPhotos } from "@/components/NineGazeCamera";
 import { captureOrder, NINE_ORDER, PROTOCOL_LABEL, type ProtocolId } from "@/lib/gazeCapture";
 import { GUIDE_LANGS, LANG_LABEL, type GuideLang } from "@/lib/gazeLang";
@@ -217,6 +218,7 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
           {result && view === "report" && (
             <NineGazeReport result={result} patientName={name} patientAge={age} examDate={examDate} />
           )}
+          {result?.snapshot && <NineGazeCompare snapshot={result.snapshot} />}
         </div>
       </main>
     </div>
