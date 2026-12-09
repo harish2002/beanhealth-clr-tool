@@ -169,7 +169,7 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     posture = head_posture(obs, pkb)
     engine = evaluate(measurements, kb)
     drafts = draft_entries(engine, kb, MEASUREMENT_KB_IDS)
-    classification = classify(measurements, engine, actions, fix, kb, drafts)
+    classification = classify(measurements, engine, actions, fix, kb, drafts, photographed=list(obs))
 
     order = [p for p in ALL_POSITIONS if p in obs]
     results = []

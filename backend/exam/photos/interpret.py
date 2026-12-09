@@ -23,7 +23,8 @@ from exam.engine.findings import EngineResult, Finding
 from exam.kb.derive import fellow
 from exam.kb.loader import KnowledgeBase
 from exam.models import ExamMeasurements, Measured, lowest_confidence, pd_to_degrees
-from exam.photos.models import Classification, FixingEye, MuscleAction, SuspectedCause
+from exam.photos.models import (GAZE_POSITIONS, Classification, FixingEye, MuscleAction, SuspectedCause,
+                               protocol_name)
 from utils.constants import REFERRAL_TEXT, TIMEFRAME
 
 EYE_WORD = {"R": "right", "L": "left"}
@@ -101,7 +102,8 @@ def _structures(f: Finding, kb: KnowledgeBase) -> List[SuspectedCause]:
 
 
 def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[MuscleAction], fix: FixingEye,
-             kb: KnowledgeBase, draft_ids: Sequence[str]) -> Classification:
+             kb: KnowledgeBase, draft_ids: Sequence[str],
+             photographed: Optional[Sequence[str]] = None) -> Classification:
     primary = m.grid.cells["primary"]                                     # type: ignore[index]
     h, v = primary.horizontal_pd, primary.vertical_pd
     dir_h = next(iter(_reported(engine, "direction_horizontal")), None)
@@ -209,21 +211,30 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
     total = len(m.grid.cells)
     measured = sum(1 for c in m.grid.cells.values() if c.status != "INSUFFICIENT_DATA")
     read = sum(1 for a in actions if a.state != "NOT_READ")
-    patterns_note, suspected_note = _coverage_notes(engine, measured, total, read, len(actions))
+    shot = [p for p in (photographed if photographed is not None else m.grid.cells) if p in GAZE_POSITIONS]
+    protocol = protocol_name(shot)
+    patterns_note, suspected_note = _coverage_notes(engine, measured, total, read, len(actions),
+                                                    len(shot), protocol)
 
     return Classification(
         headline=headline, deviation_type=deviation_type, deviating_eye=deviating,   # type: ignore[arg-type]
         primary_horizontal=h, primary_vertical=v, size_tier=size, comitance=comitance, patterns=patterns,
         suspected=suspected, icd10=icd, referral_tier=tier, referral_text=text, timeframe=timeframe,  # type: ignore[arg-type]
         draft_values_used=list(draft_ids), positions_measured=measured, positions_total=total,
+        positions_photographed=len(shot), protocol=protocol,
         muscles_read=read, muscles_total=len(actions), patterns_note=patterns_note, suspected_note=suspected_note)
 
 
-def _coverage_notes(engine: EngineResult, measured: int, total: int, read: int, muscles: int) -> Tuple[str, str]:
+def _coverage_notes(engine: EngineResult, measured: int, total: int, read: int, muscles: int,
+                    shot: Optional[int] = None, protocol: str = "nine-gaze") -> Tuple[str, str]:
     """What an empty pattern / cause list means: none found, none confirmed, or not assessed."""
     open_patterns = any(f.kind in ("pattern", "red_flag") and f.status == "INCONCLUSIVE" for f in engine.findings)
+    shot = total if shot is None else shot
     if measured == 0:
         patterns = "Not assessed — no gaze position could be measured"
+    elif measured == shot < total:
+        patterns = (f"Not assessed beyond the {protocol} protocol — {total - shot} gaze position(s) "
+                    "were not photographed")
     elif measured < total:
         patterns = f"Not assessed — only {measured} of {total} gaze positions measured"
     elif open_patterns:
@@ -233,7 +244,8 @@ def _coverage_notes(engine: EngineResult, measured: int, total: int, read: int, 
     if measured == 0 and read == 0:
         suspected = "Not assessed — no deviation or eye movement could be measured."
     elif measured < total or read < muscles:
-        suspected = (f"None indicated so far — {measured} of {total} gaze positions and {read} of {muscles} "
+        of = f"{shot} photographed ({protocol})" if shot < total else f"{total}"
+        suspected = (f"None indicated so far — {measured} of {of} gaze positions and {read} of {muscles} "
                      "muscle actions measured.")
     else:
         suspected = "None indicated by the measurements."

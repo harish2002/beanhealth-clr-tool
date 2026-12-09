@@ -185,7 +185,7 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
         <p className="text-[11px] uppercase tracking-[0.14em] font-semibold">{tier.label} · {c.timeframe}</p>
         <p className="text-[17px] font-semibold mt-1 text-ink-900">{c.headline}</p>
         <p className="text-[12.5px] mt-1 text-ink-700">{c.referral_text}</p>
-        <p className="text-[11.5px] mt-1.5 text-ink-600 tabular">Measured: {c.positions_measured} of {c.positions_total} gaze positions · {c.muscles_read} of {c.muscles_total} muscle actions</p>
+        <p className="text-[11.5px] mt-1.5 text-ink-600 tabular">Measured: {c.positions_measured} of {c.positions_photographed ?? c.positions_total} gaze positions{c.protocol ? ` (${c.protocol} protocol)` : ""} · {c.muscles_read} of {c.muscles_total} muscle actions</p>
       </div>
 
       <Step n={1} title="Photos and gaze check"

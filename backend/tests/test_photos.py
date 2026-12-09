@@ -841,3 +841,28 @@ class TestHeadPosture:
     def test_no_posture_photo_gives_none(self, pkb):
         from exam.photos.measure import head_posture
         assert head_posture(photos(pkb, ortho), pkb) is None
+
+
+class TestProtocolCoverage:
+    """The report names the protocol the photos amount to, not always 'of 9'."""
+
+    def test_protocol_name(self):
+        from exam.photos.models import GAZE_POSITIONS, protocol_name
+        assert protocol_name(GAZE_POSITIONS) == "nine-gaze"
+        assert protocol_name(["primary", "right", "left", "up", "down", "tilt_right"]) == "five-gaze"
+        assert protocol_name(["primary", "right", "left"]) == "custom 3-gaze"
+
+    def test_five_gaze_note_says_not_photographed(self):
+        from exam.engine.findings import EngineResult
+        from exam.photos.interpret import _coverage_notes
+        engine = EngineResult.model_construct(findings=[])
+        patterns, suspected = _coverage_notes(engine, 5, 9, 4, 12, shot=5, protocol="five-gaze")
+        assert "five-gaze" in patterns and "4 gaze position(s) were not photographed" in patterns
+        assert "5 of 5 photographed (five-gaze)" in suspected
+
+    def test_nine_gaze_note_unchanged(self):
+        from exam.engine.findings import EngineResult
+        from exam.photos.interpret import _coverage_notes
+        engine = EngineResult.model_construct(findings=[])
+        patterns, _ = _coverage_notes(engine, 7, 9, 12, 12)
+        assert patterns == "Not assessed — only 7 of 9 gaze positions measured"

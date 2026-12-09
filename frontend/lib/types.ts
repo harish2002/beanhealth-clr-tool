@@ -653,6 +653,8 @@ export interface NineClassification {
   draft_values_used:  string[];
   positions_measured: number;   // gaze cells with a deviation reading
   positions_total:    number;
+  positions_photographed?: number;   // gaze positions with a photo (the protocol used)
+  protocol?:          string;        // "nine-gaze" | "five-gaze" | "custom N-gaze"
   muscles_read:       number;
   muscles_total:      number;
   patterns_note:      string;   // shown when patterns is empty: none found / not assessed

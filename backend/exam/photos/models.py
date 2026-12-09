@@ -48,6 +48,19 @@ def reflex_eyes(position: str) -> Tuple[Eye, ...]:
     return tuple(e for e in ("R", "L") if e != covered)          # type: ignore[misc]
 
 # Unit direction each gaze asks of the eyes, as (right, up) in the patient's frame.
+FIVE_GAZE: Tuple[str, ...] = ("primary", "right", "left", "up", "down")
+
+
+def protocol_name(positions) -> str:
+    """The capture protocol the uploaded gaze photos amount to."""
+    gaze = {p for p in positions if p in GAZE_POSITIONS}
+    if len(gaze) == len(GAZE_POSITIONS):
+        return "nine-gaze"
+    if gaze == set(FIVE_GAZE):
+        return "five-gaze"
+    return f"custom {len(gaze)}-gaze"
+
+
 GAZE_DIRECTION: Dict[str, Point] = {
     "primary": (0.0, 0.0),
     "right": (1.0, 0.0), "left": (-1.0, 0.0), "up": (0.0, 1.0), "down": (0.0, -1.0),
@@ -274,6 +287,8 @@ class Classification(Strict):
     # patterns from two measured gazes is "not assessed", not "none found".
     positions_measured: int = 0               # gaze cells with a deviation reading, of positions_total
     positions_total: int = 9
+    positions_photographed: int = 9           # gaze positions with a photo (the protocol used)
+    protocol: str = "nine-gaze"               # nine-gaze / five-gaze / custom N-gaze, from the photos given
     muscles_read: int = 0                     # muscle actions read, of muscles_total
     muscles_total: int = 12
     patterns_note: str = ""                   # shown when patterns is empty

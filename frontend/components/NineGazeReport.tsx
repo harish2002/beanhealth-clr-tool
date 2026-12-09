@@ -57,7 +57,7 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
         <p className="text-[10.5px] uppercase tracking-[0.14em] font-bold">{tier.label} — {c.timeframe}</p>
         <p className="text-[15px] print:text-[13.5px] font-semibold text-ink-900 mt-0.5">{c.headline}</p>
         <p className="text-[11.5px] text-ink-700 mt-0.5">{c.referral_text}</p>
-        <p className="text-[15px] font-semibold mt-2">{c.positions_measured} of {c.positions_total} gaze positions measured</p>
+        <p className="text-[15px] font-semibold mt-2">{c.positions_measured} of {c.positions_photographed ?? c.positions_total} gaze positions measured{c.protocol ? ` · ${c.protocol} protocol` : ""}</p>
         <p>{result.cells.filter(x => x.status === "OK").map(x => POSITION_LABEL[x.position]).join(" · ")}</p>
         {result.positions.filter(o => o.flags.length && cells[o.position]?.status === "OK").map((o) =>
           <p key={o.position}>{POSITION_LABEL[o.position]} · {o.flags.map(codeText).join(", ")}</p>)}
