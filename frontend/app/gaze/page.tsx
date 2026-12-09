@@ -46,11 +46,12 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
   const [tilts, setTilts] = useState(false);
   const [covers, setCovers] = useState(false);
   const [posture, setPosture] = useState(false);
+  const [lids, setLids] = useState(false);
   const [takes, setTakes] = useState(2);
   const [auto, setAuto] = useState(true);
   const [voice, setVoice] = useState(true);
   const [shots, setShots] = useState<CameraPhotos>({});
-  const order = captureOrder(protocol, tilts, custom, covers, posture);
+  const order = captureOrder(protocol, tilts, custom, covers, posture, lids);
 
   function acceptCameraPhotos(p: CameraPhotos) {
     setShots(p);
@@ -156,6 +157,8 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
                       <input type="checkbox" checked={covers} onChange={(e) => setCovers(e.target.checked)} /> Cover each eye (kappa per eye)</label>
                     <label className="flex items-center gap-1.5" title="Taken first, before the head is straightened: face turn, head tilt and chin angle against the straight-ahead photo">
                       <input type="checkbox" checked={posture} onChange={(e) => setPosture(e.target.checked)} /> Own head posture (taken first)</label>
+                    <label className="flex items-center gap-1.5" title="Taken last: both eyes gently closed — any gap left between the lids, in mm">
+                      <input type="checkbox" checked={lids} onChange={(e) => setLids(e.target.checked)} /> Eyelid closure (taken last)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Take by itself when ready</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Spoken instructions</label>
                     <label className="flex items-center gap-1.5">Photos per gaze

@@ -49,7 +49,7 @@ SCATTER_KEYS = {
     "landmark_orbit_L": "left face-mesh iris centre between the canthi",
 }
 
-_MEAN_EYE_FIELDS = ("mm_per_px", "fissure_height_mm", "scleral_show_mm", "pupil_diameter_mm")
+_MEAN_EYE_FIELDS = ("mm_per_px", "fissure_height_mm", "scleral_show_mm", "pupil_diameter_mm", "lid_gap_ratio")
 
 
 def _mean(values: Sequence[Optional[float]]) -> Optional[float]:

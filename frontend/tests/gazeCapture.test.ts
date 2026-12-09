@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  allOk, captureOrder, eyeGeometry, eyeStrip, frameChecks, gazeShift, MIN_IRIS_PX, STRIP_ASPECT,
+  allOk, captureOrder, eyeGeometry, eyeStrip, frameChecks, gazeShift, MIN_IRIS_PX, promptFor, STRIP_ASPECT,
 } from "../lib/gazeCapture.ts";
 import type { CaptureRef, FrameState, V3 } from "../lib/gazeCapture.ts";
 import type { ExamHeadPose } from "../lib/types.ts";
@@ -128,4 +128,14 @@ test("head posture: taken first, before the straight-ahead photo; no head check"
   // A turned, tilted head is the point of this photo: still all green.
   assert.ok(allOk(frameChecks("head_posture", state(face(), pose(18, -6, 12)), null)));
   assert.equal(frameChecks("head_posture", state(face(), pose(), { R: true, L: false }), null).find((c) => c.id === "reflex")?.ok, false);
+});
+
+test("eyelid closure is taken last, needs the head facing, and asks for no reflex", () => {
+  const order = captureOrder("five", false, [], false, false, true);
+  assert.equal(order[order.length - 1], "lids_closed");
+  assert.ok(!captureOrder("five", false).includes("lids_closed"));
+  // Eyes closed: no light reflex in either eye is expected.
+  assert.ok(allOk(frameChecks("lids_closed", state(face(), pose(), { R: false, L: false }), null)));
+  assert.equal(frameChecks("lids_closed", state(face(), pose(25, 0, 0)), null).find((c) => c.id === "head")?.ok, false);
+  assert.equal(promptFor("lids_closed").title, "Close both eyes gently");
 });

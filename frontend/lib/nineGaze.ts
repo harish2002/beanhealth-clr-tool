@@ -31,6 +31,8 @@ export const TILTS: NineGazePosition[] = ["tilt_right", "tilt_left"];
 export const COVERS: NineGazePosition[] = ["cover_L", "cover_R"];
 /** The patient's own head posture, before it is straightened for the straight-ahead photo. */
 export const POSTURE: NineGazePosition[] = ["head_posture"];
+/** Both eyes gently closed: any gap left between the lids. */
+export const LIDS: NineGazePosition[] = ["lids_closed"];
 
 export const POSITION_LABEL: Record<NineGazePosition, string> = {
   primary:    "Straight ahead",
@@ -47,6 +49,7 @@ export const POSITION_LABEL: Record<NineGazePosition, string> = {
   cover_L:    "Left eye covered (right eye's kappa)",
   cover_R:    "Right eye covered (left eye's kappa)",
   head_posture: "Own head posture (before straightening)",
+  lids_closed:  "Eyes gently closed",
 };
 
 /** Arrow showing where the eyes should point in the photo (examiner's view: their right = image left). */
@@ -54,7 +57,7 @@ export const POSITION_ARROW: Record<NineGazePosition, string> = {
   primary: "●", right: "←", left: "→", up: "↑", down: "↓",
   up_right: "↖", up_left: "↗", down_right: "↙", down_left: "↘",
   tilt_right: "⤾", tilt_left: "⤿",
-  cover_L: "◐", cover_R: "◑", head_posture: "☺",
+  cover_L: "◐", cover_R: "◑", head_posture: "☺", lids_closed: "◡",
 };
 
 export const EYE_WORD: Record<ExamEye, string> = { R: "Right", L: "Left" };

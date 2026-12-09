@@ -521,7 +521,7 @@ export interface ExamResult {
 
 // cover_R / cover_L: one eye covered (named by the covered eye), the other looking at the light.
 // head_posture: the patient's own head posture, taken before the head is straightened.
-export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture";
+export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture" | "lids_closed";
 
 export interface NineMeasured extends ExamMeasured { shared?: Record<string, number> }
 
@@ -710,12 +710,23 @@ export interface NineHeadPosture {
   takes:         number;
 }
 
+/** Gap left between the lids with the eyes gently closed, per eye (mm, LOW confidence). */
+export interface NineEyelidClosure {
+  status:       "OK" | "NOT_MEASURED";
+  reason:       string | null;
+  gap_mm:       Partial<Record<ExamEye, NineMeasured>>;
+  beyond_error: ExamEye[];    // eyes whose gap exceeds k × error
+  summary:      string;
+  takes:        number;
+}
+
 export interface NineGazeResult {
   photos:               { observation: NinePhotoObservation; images: NineStepImages }[];   // every uploaded photo
   positions:            NinePhotoObservation[];   // averaged per position — what was measured
   layout_note:          string | null;
   fixing_eye:           NineFixingEye;
   head_posture?:        NineHeadPosture | null;
+  eyelid_closure?:      NineEyelidClosure | null;
   cells:                NineCell[];
   excursions:           NineGazeExcursion[];
   muscle_actions:       NineMuscleAction[];

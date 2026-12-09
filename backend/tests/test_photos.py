@@ -866,3 +866,57 @@ class TestProtocolCoverage:
         engine = EngineResult.model_construct(findings=[])
         patterns, _ = _coverage_notes(engine, 7, 9, 12, 12)
         assert patterns == "Not assessed — only 7 of 9 gaze positions measured"
+
+
+# ─────────────────────────────────────────────────────────────
+# Eyelid closure (eyes gently closed)
+# ─────────────────────────────────────────────────────────────
+
+def lids_photo(obs: Dict[str, PhotoObservation], ratio_r: float, ratio_l: float) -> Dict[str, PhotoObservation]:
+    """An eyes-closed photo with the given lid gap ÷ canthal width per eye."""
+    o = obs["primary"]
+    eyes = {"R": o.eyes["R"].model_copy(update={"lid_gap_ratio": ratio_r}),
+            "L": o.eyes["L"].model_copy(update={"lid_gap_ratio": ratio_l})}
+    return {**obs, "lids_closed": o.model_copy(update={"position": "lids_closed", "eyes": eyes})}
+
+
+class TestEyelidClosure:
+
+    def test_closed_and_open_gap(self, kb, pkb):
+        from exam.photos.measure import eyelid_closure, fissure_width
+        obs = lids_photo(photos(pkb, ortho), ratio_r=0.01, ratio_l=0.25)
+        lc = eyelid_closure(obs, pkb)
+        width = fissure_width(obs["primary"].eyes["L"], pkb)
+        assert lc.status == "OK"
+        assert lc.gap_mm["L"].value == pytest.approx(0.25 * width.value)
+        assert lc.gap_mm["L"].confidence == "LOW"
+        assert lc.gap_mm["R"].error >= pkb.lid_mm                 # never below the lid landmark error
+        assert lc.beyond_error == ["L"]
+        assert "right eye: closed within measurement error" in lc.summary
+        assert "left eye: gap" in lc.summary
+
+    def test_needs_the_straight_ahead_photo(self, kb, pkb):
+        from exam.photos.measure import eyelid_closure
+        obs = lids_photo(photos(pkb, ortho), 0.0, 0.0)
+        del obs["primary"]
+        lc = eyelid_closure(obs, pkb)
+        assert lc.status == "NOT_MEASURED" and lc.reason == "no_straight_ahead_photo"
+
+    def test_absent_without_photo(self, kb, pkb):
+        from exam.photos.measure import eyelid_closure
+        assert eyelid_closure(photos(pkb, ortho), pkb) is None
+
+    def test_reads_no_reflex(self):
+        from exam.photos.models import reflex_eyes
+        assert reflex_eyes("lids_closed") == ()
+
+    def test_lid_gap_ratio_from_contours(self):
+        from exam.landmarks.eye import LidAperture
+        from exam.photos.extract import lid_gap_ratio
+        canthi = ((0.0, 0.0), (30.0, 0.0))
+        xs = [0.0, 7.5, 15.0, 22.5, 30.0]
+        open_ = LidAperture(upper=tuple((x, -5 + abs(15 - x) / 3) for x in xs),
+                            lower=tuple((x, 5 - abs(15 - x) / 3) for x in xs), canthi=canthi)
+        shut = LidAperture(upper=tuple((x, 0.5) for x in xs), lower=tuple((x, 0.0) for x in xs), canthi=canthi)
+        assert lid_gap_ratio(open_) == pytest.approx(10.0 / 30.0, abs=0.01)
+        assert lid_gap_ratio(shut) == 0.0                          # crossed contours count as closed

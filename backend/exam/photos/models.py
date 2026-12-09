@@ -39,15 +39,20 @@ COVERED: Dict[str, Eye] = {"cover_R": "R", "cover_L": "L"}
 # The patient's own head posture: taken BEFORE the head is straightened for
 # the straight-ahead photo, the patient looking at the light as they please.
 POSTURE_POSITION = "head_posture"
-ALL_POSITIONS: Tuple[str, ...] = GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS + (POSTURE_POSITION,)
+# Eyelid closure: both eyes gently closed, head facing the camera. Lids only;
+# no iris or reflex is read.
+LIDS_CLOSED_POSITION = "lids_closed"
+ALL_POSITIONS: Tuple[str, ...] = (GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS
+                                  + (POSTURE_POSITION, LIDS_CLOSED_POSITION))
 
 
 def reflex_eyes(position: str) -> Tuple[Eye, ...]:
-    """The eyes whose reflex a photo of this position is read for (both, or the open one)."""
+    """The eyes whose reflex a photo of this position is read for (both, the open one, or none)."""
+    if position == LIDS_CLOSED_POSITION:
+        return ()
     covered = COVERED.get(position)
     return tuple(e for e in ("R", "L") if e != covered)          # type: ignore[misc]
 
-# Unit direction each gaze asks of the eyes, as (right, up) in the patient's frame.
 FIVE_GAZE: Tuple[str, ...] = ("primary", "right", "left", "up", "down")
 
 
@@ -61,6 +66,7 @@ def protocol_name(positions) -> str:
     return f"custom {len(gaze)}-gaze"
 
 
+# Unit direction each gaze asks of the eyes, as (right, up) in the patient's frame.
 GAZE_DIRECTION: Dict[str, Point] = {
     "primary": (0.0, 0.0),
     "right": (1.0, 0.0), "left": (-1.0, 0.0), "up": (0.0, 1.0), "down": (0.0, -1.0),
@@ -120,6 +126,7 @@ class PhotoEye(Strict):
     landmark_in_orbit_up_mm: Optional[float] = None
     fissure_height_mm: Optional[float] = None
     scleral_show_mm: Optional[float] = None   # + = sclera visible above the limbus
+    lid_gap_ratio: Optional[float] = None     # lids_closed: widest gap between the lids ÷ canthus-to-canthus width
     pupil_px: Optional[Point] = None
     pupil_diameter_mm: Optional[float] = None
     upper_lid_px: List[Point] = Field(default_factory=list)
@@ -321,12 +328,29 @@ class PhotoResult(Strict):
     images: StepImages
 
 
+class EyelidClosure(Strict):
+    """
+    The gap left between the lids with both eyes gently closed, per eye, in mm:
+    the widest face-mesh lid gap as a fraction of the closed photo's canthal
+    width, times that eye's palpebral fissure width from the straight-ahead
+    photo. LOW confidence: face-mesh lids are not validated on closed eyes.
+    Measured, not interpreted (no lagophthalmos threshold is applied).
+    """
+    status: Literal["OK", "NOT_MEASURED"]
+    reason: Optional[str] = None              # no_face, no_straight_ahead_photo, no_fissure_width
+    gap_mm: Dict[Eye, Measured] = Field(default_factory=dict)
+    beyond_error: List[Eye] = Field(default_factory=list)   # eyes whose gap exceeds k × error
+    summary: str = ""
+    takes: int = 0
+
+
 class PhotoExamResult(Strict):
     photos: List[PhotoResult]                 # every uploaded photo (several per position possible)
     positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
     layout_note: Optional[str] = None         # how a composite was split / re-oriented
     fixing_eye: FixingEye
     head_posture: Optional[HeadPosture] = None
+    eyelid_closure: Optional[EyelidClosure] = None
     cells: List[CellDerivation]
     excursions: List[GazeExcursion]
     muscle_actions: List[MuscleAction]

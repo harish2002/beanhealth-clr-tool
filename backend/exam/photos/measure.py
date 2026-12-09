@@ -103,11 +103,13 @@ from exam.models import (
 )
 from exam.photos.models import (
     GAZE_DIRECTION,
+    LIDS_CLOSED_POSITION,
     POSTURE_POSITION,
     CellDerivation,
     EyeExcursion,
     EyeKappa,
     FixingEye,
+    EyelidClosure,
     HeadPosture,
     GazeExcursion,
     MuscleAction,
@@ -115,7 +117,7 @@ from exam.photos.models import (
     PhotoObservation,
 )
 
-PHOTO_MEASUREMENT_VERSION = "1.5.0"   # 1.5.0: head posture against the straight-ahead photo; 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
+PHOTO_MEASUREMENT_VERSION = "1.6.0"   # 1.6.0: eyelid closure (lid gap × straight-ahead fissure width); 1.5.0: head posture against the straight-ahead photo; 1.4.0: each eye's own kappa from cover photos; 1.3.0: palpebral fissure width; 1.2.0: a reflex reading is ruled out only when clearly worse than the best; 1.1.0: kappa and orbit gates allow k × the photo's pixel error; reflex choice spread
 EYES = ("R", "L")
 
 # Which gaze photo reads which duction, per eye (the same map as the live exam's).
@@ -381,6 +383,44 @@ def head_posture(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Optional[H
                f"Head posture within measurement error of the straight-ahead photo (±{kb.k * err:.0f}° on each axis).")
     return HeadPosture(status="OK", face_turn_deg=m["face_turn"], head_tilt_deg=m["head_tilt"], chin_deg=m["chin"],
                        beyond_error=beyond, summary=summary, takes=max(o.takes, 1))
+
+
+def eyelid_closure(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Optional[EyelidClosure]:
+    """
+    Gap between the lids with the eyes gently closed, per eye: the closed
+    photo's lid-gap fraction × that eye's fissure width in the straight-ahead
+    photo. Error: the lid landmark error (KB photo_lid_error_mm) with the
+    fissure width's error scaled by the fraction. LOW confidence.
+    """
+    o = photos.get(LIDS_CLOSED_POSITION)
+    if o is None:
+        return None
+    if not o.eyes:
+        return EyelidClosure(status="NOT_MEASURED", reason="no_face",
+                             summary="Eyelid closure not measured: no face was found in the eyes-closed photo.")
+    primary = photos.get("primary")
+    if not _ok(primary):
+        return EyelidClosure(status="NOT_MEASURED", reason="no_straight_ahead_photo",
+                             summary="Eyelid closure not measured: its scale is the eye's width in the "
+                                     "straight-ahead photo, which could not be read.")
+    gaps: Dict[str, Measured] = {}
+    for e in EYES:
+        ratio = o.eyes[e].lid_gap_ratio if e in o.eyes else None                 # type: ignore[union-attr]
+        width = fissure_width(primary.eyes[e], kb) if e in primary.eyes else None  # type: ignore[union-attr]
+        if ratio is None or width is None:
+            continue
+        err = math.hypot(kb.lid_mm, ratio * width.error)
+        gaps[e] = Measured(value=ratio * width.value, error=err, confidence="LOW")
+    if not gaps:
+        return EyelidClosure(status="NOT_MEASURED", reason="no_fissure_width",
+                             summary="Eyelid closure not measured: the eye corners could not be read.")
+    beyond = [e for e, g in gaps.items() if g.value > kb.k * g.error]
+    name = {"R": "right", "L": "left"}
+    parts = [f"{name[e]} eye: gap {g.value:.1f} ± {g.error:.1f} mm" if e in beyond
+             else f"{name[e]} eye: closed within measurement error (±{kb.k * g.error:.1f} mm)"
+             for e, g in gaps.items()]
+    return EyelidClosure(status="OK", gap_mm=gaps, beyond_error=beyond,             # type: ignore[arg-type]
+                         summary="Eyes gently closed — " + "; ".join(parts) + ".", takes=max(o.takes, 1))
 
 
 # ─────────────────────────────────────────────────────────────
@@ -920,7 +960,7 @@ def apply_label_checks(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Dict
             change = head_change_deg(o, primary)                          # type: ignore[arg-type]
             # Tilt and head-posture photos move the head on purpose.
             if change is not None and change > kb.head_still_deg and not pos.startswith("tilt") \
-                    and pos != POSTURE_POSITION:
+                    and pos not in (POSTURE_POSITION, LIDS_CLOSED_POSITION):
                 extra.append("head_moved")
         out[pos] = o.model_copy(update={"flags": list(dict.fromkeys([*o.flags, *extra]))}) if extra else o
     return out

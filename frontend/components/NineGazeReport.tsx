@@ -89,6 +89,10 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
               : <p className="text-ink-600">{result.head_posture.summary}</p>}
           </div>
         )}
+        {result.eyelid_closure && (
+          <div className="col-span-2"><H>Eyelid closure (eyes gently closed, LOW confidence)</H>
+            <p className="text-ink-600">{result.eyelid_closure.summary}</p></div>
+        )}
         <div className="col-span-2 mt-1"><H>Possible underlying abnormality</H>
           {c.suspected.length === 0 ? <p className="text-ink-600">{c.suspected_note}</p> : (
             <ul className="space-y-0.5">

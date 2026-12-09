@@ -38,6 +38,8 @@ export const TILT_ORDER: NineGazePosition[] = ["tilt_right", "tilt_left"];
 /** Monocular fixation, named by the covered eye: each photo measures the OPEN eye's own kappa. */
 export const COVER_ORDER: NineGazePosition[] = ["cover_L", "cover_R"];
 export const POSTURE_ORDER: NineGazePosition[] = ["head_posture"];
+/** Eyes gently closed — taken last, after every open-eye photo. */
+export const LIDS_ORDER: NineGazePosition[] = ["lids_closed"];
 /** The covered eye of a cover position (null for every other position). */
 export const coveredEye = (p: NineGazePosition): ExamEye | null =>
   p === "cover_R" ? "R" : p === "cover_L" ? "L" : null;
@@ -54,13 +56,15 @@ export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
  * posture, before the head is straightened for the straight-ahead photo.
  */
 export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePosition[] = [],
-                             covers = false, posture = false): NineGazePosition[] {
+                             covers = false, posture = false, lids = false): NineGazePosition[] {
   const base = id === "nine" ? NINE_ORDER : id === "five" ? FIVE_ORDER
     : NINE_ORDER.filter((p) => p === "primary" || custom.includes(p));
   const withTilts = tilts || (id === "custom" && custom.some((p) => p.startsWith("tilt_")));
   const withCovers = covers || (id === "custom" && custom.some((p) => p.startsWith("cover_")));
   const withPosture = posture || (id === "custom" && custom.includes("head_posture"));
-  return [...(withPosture ? POSTURE_ORDER : []), ...base, ...(withTilts ? TILT_ORDER : []), ...(withCovers ? COVER_ORDER : [])];
+  const withLids = lids || (id === "custom" && custom.includes("lids_closed"));
+  return [...(withPosture ? POSTURE_ORDER : []), ...base, ...(withTilts ? TILT_ORDER : []), ...(withCovers ? COVER_ORDER : []),
+          ...(withLids ? LIDS_ORDER : [])];
 }
 
 // ── Thresholds (interface, see the header) ──────────────────────────────────
@@ -192,7 +196,7 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
   const p = f.pose;
   if (position === "head_posture") {
     // No head check: the posture is the patient's own, whatever it is.
-  } else if (position === "primary" || covered) {
+  } else if (position === "primary" || position === "lids_closed" || covered) {
     const ok = Math.abs(p.yaw_deg) <= FACING_TOLERANCE_DEG && Math.abs(p.pitch_deg) <= FACING_TOLERANCE_DEG;
     add("head", ok, Math.abs(p.yaw_deg) > Math.abs(p.pitch_deg)
       ? "Turn the head to face the camera" : "Level the chin with the camera");
@@ -209,6 +213,9 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
       ? `Head turned ${Math.round(Math.abs(dy))}° — keep it still, move the eyes only`
       : `Chin moved ${Math.round(Math.abs(dp))}° — keep it still, move the eyes only`);
   }
+
+  // Eyes closed: no gaze to check and no reflex to find.
+  if (position === "lids_closed") return checks;
 
   if (GAZE_VECTOR[position] && ref) {
     const s = gazeShift(ref, f.eyes, position);
@@ -243,6 +250,7 @@ export function promptFor(position: NineGazePosition): { title: string; sub: str
     case "head_posture": return { title: "Look at the light", sub: "Head as they usually hold it — don't straighten it yet" };
     case "cover_L": return { title: "Cover the LEFT eye", sub: "The right eye looks at the light" };
     case "cover_R": return { title: "Cover the RIGHT eye", sub: "The left eye looks at the light" };
+    case "lids_closed": return { title: "Close both eyes gently", sub: "As if asleep — don't squeeze. Head facing the camera" };
     default: return { title: `Look ${words(position)}`, sub: "Head still — move the eyes only" };
   }
 }

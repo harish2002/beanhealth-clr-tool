@@ -417,6 +417,29 @@ export default function NineGazeSteps({ result }: { result: NineGazeResult }) {
             <p className="text-[11.5px] text-ink-500">{result.head_posture.summary}</p>
           </div>
         )}
+        {result.eyelid_closure && (
+          <div className="mt-4 rounded-xl border border-ink-100 p-3.5 max-w-xl">
+            <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400 font-semibold mb-2">Eyelid closure — eyes gently closed</p>
+            {result.eyelid_closure.status === "OK" ? (
+              <table className="text-[12.5px] tabular mb-2">
+                <tbody>
+                  {EYES.map((e) => {
+                    const g = result.eyelid_closure?.gap_mm[e];
+                    const open = result.eyelid_closure?.beyond_error.includes(e) ?? false;
+                    return (
+                      <tr key={e} className="border-b border-ink-50">
+                        <td className="py-1 pr-6 text-ink-700">{e === "R" ? "Right" : "Left"} eye — gap between the lids</td>
+                        <td className={open ? "font-semibold text-ink-900" : "text-ink-500"}>{g ? `${g.value.toFixed(1)} ± ${g.error.toFixed(1)} mm` : "–"}</td>
+                        <td className="pl-4 text-[11px] text-ink-400">{g ? (open ? "gap beyond measurement error" : "closed within error") : "not read"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : null}
+            <p className="text-[11.5px] text-ink-500">{result.eyelid_closure.summary} Face-mesh lids on closed eyes are not validated (LOW confidence).</p>
+          </div>
+        )}
       </Step>
 
       <Step n={7} title="Rules engine"

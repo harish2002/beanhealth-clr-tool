@@ -47,14 +47,15 @@ from exam.kb.schema import Eye
 from exam.landmarks.eye import LidAperture, find_pupil, lid_metrics, refine_reflex
 from exam.landmarks.extract import CANTHI, IRIS, LOWER_LID, UPPER_LID, aperture_for, face_landmarks
 from exam.landmarks.head_pose import head_pose
-from exam.photos.models import COVERED, PhotoEye, PhotoFlag, PhotoObservation, ReflexReading, reflex_eyes
+from exam.photos.models import (COVERED, LIDS_CLOSED_POSITION, PhotoEye, PhotoFlag, PhotoObservation, ReflexReading,
+                               reflex_eyes)
 from exam.photos.optics import EyeReflex, EyeView, find_spots, highlight_level, resolve_lights
 from pipeline.module2_iris_edge import IrisEdgeFit, _accept, edge_image, fit_iris_edge
 from utils.constants import IRIS_EDGE_MAX_RADIUS_MISMATCH
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTRACT_VERSION = "1.5.0"   # 1.5.0: cover photos (one eye covered: only the open eye is read); 1.4.0: mismatched irises retraced round their shared size; 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
+PHOTO_EXTRACT_VERSION = "1.6.0"   # 1.6.0: eyes-closed photo (lid gap only, no iris required); 1.5.0: cover photos (one eye covered: only the open eye is read); 1.4.0: mismatched irises retraced round their shared size; 1.3.0: bottom-heavy and upscaled padding for eye-only tiles; 1.1.0: per-eye contrast stretch before the iris-edge trace;
                                   # 1.2.0: reflexes from exam.photos.optics (top-hat, twin lights)
 
 # Border padding tried when the face touches the photo edge, in order:
@@ -195,6 +196,24 @@ def _eye(gray: np.ndarray, edge_gray: np.ndarray, points: np.ndarray, eye: str,
     return PhotoEye(**out), trace      # type: ignore[arg-type]
 
 
+def lid_gap_ratio(aperture: LidAperture, samples: int = 41) -> Optional[float]:
+    """
+    Widest gap between the upper and lower lid contours, across the middle
+    80% of the canthus-to-canthus line, as a fraction of that width. 0 when
+    the contours meet or cross (lids closed).
+    """
+    (ax, ay), (bx, by) = aperture.canthi
+    width = math.hypot(bx - ax, by - ay)
+    if width <= 0:
+        return None
+    xs = np.linspace(-0.4 * width, 0.4 * width, samples)
+    up, dn = aperture.lid_y(xs)
+    gap = dn - up
+    if not np.any(np.isfinite(gap)):
+        return None
+    return float(max(0.0, np.nanmax(gap)) / width)
+
+
 def _offset_mm(e: PhotoEye, point: Tuple[float, float], eye: str, roll: float) -> Tuple[float, float]:
     """A reflex position → (nasal, down) mm from the limbus centre in the head's frame."""
     mm, (cx, cy) = float(e.mm_per_px), e.iris_centre_px                     # type: ignore[arg-type,misc]
@@ -251,6 +270,12 @@ def extract_photo(rgb: np.ndarray, position: str, kb: Optional[KnowledgeBase] = 
         eyes[eye], trace.eyes[eye] = _eye(gray, edge_gray, points, eye, iris_mm)        # type: ignore[index]
     pose = head_pose(points)
     common = dict(position=position, width_px=w, height_px=h, head_pose=pose, roll_deg=roll, eyes=eyes)
+
+    if position == LIDS_CLOSED_POSITION:
+        # Eyes closed: no iris or reflex to read, only how far the lids meet.
+        for eye in ("R", "L"):
+            eyes[eye] = eyes[eye].model_copy(update={"lid_gap_ratio": lid_gap_ratio(aperture_for(points, eye))})  # type: ignore[index,arg-type]
+        return PhotoObservation(**common, status="OK", flags=flags), trace        # type: ignore[arg-type]
 
     covered = COVERED.get(position)
     read = reflex_eyes(position)
