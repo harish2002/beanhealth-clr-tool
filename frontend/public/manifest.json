@@ -1,10 +1,22 @@
 {
-  "name": "BeanHealth CLR Tool",
+  "id": "/",
+  "name": "BeanHealth CLR — strabismus decision support",
   "short_name": "BeanHealth",
-  "description": "Corneal Light Reflex strabismus triage screening tool",
-  "start_url": "/",
+  "description": "Phone-photo eye alignment and nine-gaze examination for clinicians: deviation, eye movements, lids and a referral report. Photos are not stored.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0a0f1a",
-  "theme_color": "#0a0f1a",
-  "icons": []
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0A1019",
+  "categories": ["medical", "health"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nine-gaze photos", "url": "/gaze", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Torch screening", "url": "/patient", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
 }

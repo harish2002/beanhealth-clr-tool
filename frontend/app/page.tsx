@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import BatchScreening from "@/components/BatchScreening";
+import InstallApp from "@/components/ui/InstallApp";
 import HirschbergDiagram from "@/components/ui/HirschbergDiagram";
 import {
   TopBar,
@@ -140,6 +141,7 @@ export default function LandingPage() {
               <a href="#method" className="btn-secondary">
                 How the measurement works
               </a>
+              <InstallApp />
             </div>
             <p className="mt-3 text-[12.5px] text-ink-400 max-w-xl">
               Nine-gaze photos: upload the nine gaze photos (or a clinic composite) for deviation in every
