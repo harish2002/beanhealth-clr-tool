@@ -36,7 +36,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
           </span>
           {/* The tagline is the first thing to go when the bar gets tight */}
           <span className="hidden sm:block text-[10.5px] text-ink-400 mt-1 whitespace-nowrap">
-            Pediatric strabismus screening
+            Eye alignment · decision support
           </span>
         </span>
       )}

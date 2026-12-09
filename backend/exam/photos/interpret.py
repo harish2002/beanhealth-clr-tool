@@ -132,8 +132,10 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
     elif primary_read:
         # Not distinguishable from zero, yet the error is wide enough to hide a squint:
         # "no deviation" would reassure on a reading that cannot.
-        deviation_type = ("Undetermined — the straight-ahead reading is within its measurement error "
-                          f"({_reading(h, v)}); retake for a closer reading")
+        k = float(kb.scalar("decision_margin_k").value)                     # type: ignore[arg-type]
+        deviation_type = ("Undetermined — the straight-ahead reading is within its decision margin "
+                          f"({_reading(h, v)}; a deviation counts only beyond {k:g} × its ± error); "
+                          "retake for a closer reading")
     else:
         deviation_type = "Not measured — the straight-ahead photo gave no reading"
 

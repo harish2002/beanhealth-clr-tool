@@ -28,10 +28,10 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BeanHealth CLR — Pediatric Strabismus Screening",
+  title: "BeanHealth CLR — eye alignment measurement and screening",
   description:
-    "Corneal light reflex screening tool for strabismus triage. " +
-    "Detect eye misalignment in seconds using your phone camera.",
+    "Clinical decision support for squint: torch screening and a nine-gaze photo exam " +
+    "with deviation ± error, for clinician review.",
   manifest: "/manifest.json",
   applicationName: "BeanHealth",
   appleWebApp: { capable: true, title: "BeanHealth", statusBarStyle: "default" },
