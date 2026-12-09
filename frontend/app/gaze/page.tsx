@@ -18,6 +18,7 @@ import NineGazeSteps from "@/components/NineGazeSteps";
 import NineGazeReport from "@/components/NineGazeReport";
 import NineGazeCamera, { type CameraPhotos } from "@/components/NineGazeCamera";
 import { captureOrder, NINE_ORDER, PROTOCOL_LABEL, type ProtocolId } from "@/lib/gazeCapture";
+import { GUIDE_LANGS, LANG_LABEL, type GuideLang } from "@/lib/gazeLang";
 import { POSITION_ARROW, POSITION_LABEL } from "@/lib/nineGaze";
 import type { NineGazePosition } from "@/lib/types";
 import { analyseNineGaze } from "@/lib/api";
@@ -47,6 +48,7 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
   const [covers, setCovers] = useState(false);
   const [posture, setPosture] = useState(false);
   const [lids, setLids] = useState(false);
+  const [lang, setLang] = useState<GuideLang>("en");
   const [takes, setTakes] = useState(2);
   const [auto, setAuto] = useState(true);
   const [voice, setVoice] = useState(true);
@@ -161,6 +163,10 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
                       <input type="checkbox" checked={lids} onChange={(e) => setLids(e.target.checked)} /> Eyelid closure (taken last)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Take by itself when ready</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Spoken instructions</label>
+                    <label className="flex items-center gap-1.5">Language
+                      <select value={lang} onChange={(e) => setLang(e.target.value as GuideLang)} className="field !w-auto !py-1 !px-2">
+                        {GUIDE_LANGS.map((l) => <option key={l} value={l}>{LANG_LABEL[l]}</option>)}
+                      </select></label>
                     <label className="flex items-center gap-1.5">Photos per gaze
                       <select value={takes} onChange={(e) => setTakes(Number(e.target.value))} className="field !w-auto !py-1 !px-2">
                         {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -200,7 +206,7 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
           )}
 
           {camera && (
-            <NineGazeCamera order={order} takes={takes} auto={auto} voice={voice} initial={shots}
+            <NineGazeCamera order={order} takes={takes} auto={auto} voice={voice} lang={lang} initial={shots}
                             onDone={acceptCameraPhotos} onClose={() => setCamera(false)} />
           )}
 

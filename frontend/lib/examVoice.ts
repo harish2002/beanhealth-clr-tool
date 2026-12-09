@@ -14,12 +14,25 @@ type AudioContextCtor = typeof AudioContext;
 export const VOICE_RATES = { slow: 0.7, normal: 0.82, fast: 0.95 } as const;
 export type VoiceSpeed = keyof typeof VOICE_RATES;
 
+/** An installed voice for a language ("ta-IN" also matches "ta"), or null. */
+export function voiceFor(lang: string): SpeechSynthesisVoice | null {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!synth) return null;
+  const voices = synth.getVoices();
+  const want = lang.toLowerCase().replace("_", "-");
+  const base = want.split("-")[0];
+  return voices.find((v) => v.lang.toLowerCase().replace("_", "-") === want)
+    ?? voices.find((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base) ?? null;
+}
+
 export class ExamVoice {
   private ctx: AudioContext | null = null;
   // Chrome can drop an utterance's end event if nothing references it.
   private pending = new Set<SpeechSynthesisUtterance>();
   /** Speaking rate for the next utterances. */
   rate: number = VOICE_RATES.normal;
+  /** BCP 47 language of the next utterances (e.g. "ta-IN"); null = the engine's default. */
+  lang: string | null = null;
 
   /** True while any utterance this voice queued is still being spoken. */
   get speaking(): boolean {
@@ -47,6 +60,11 @@ export class ExamVoice {
     if (interrupt) synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = this.rate;
+    if (this.lang) {
+      u.lang = this.lang;
+      const v = voiceFor(this.lang);
+      if (v) u.voice = v;
+    }
     return new Promise((resolve) => {
       let done = false;
       const finish = () => {

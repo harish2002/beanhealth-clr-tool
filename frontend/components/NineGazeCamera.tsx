@@ -28,7 +28,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FaceMesh, Results } from "@mediapipe/face_mesh";
 import { headPose } from "@/lib/examLandmarks";
 import { detectReflex, rgbaToGray } from "@/lib/eyeVision";
-import { ExamVoice } from "@/lib/examVoice";
+import { ExamVoice, voiceFor } from "@/lib/examVoice";
+import { hintIn, LANG_LABEL, promptIn, SPEECH_LANG, statusIn, type GuideLang } from "@/lib/gazeLang";
 import { EXAMINER_GRID, POSITION_ARROW, POSITION_LABEL } from "@/lib/nineGaze";
 import {
   COVER_ORDER, GAZE_VECTOR, HOLD_MS, LIDS_ORDER, POSTURE_ORDER, TILT_ORDER, allOk, coveredEye, eyeGeometry, eyeStrip, faceBox, frameChecks, promptFor,
@@ -54,6 +55,8 @@ interface Props {
   takes: number;
   auto: boolean;
   voice: boolean;
+  /** Language of the on-screen and spoken guidance. */
+  lang?: GuideLang;
   initial?: CameraPhotos;
   onDone: (photos: CameraPhotos) => void;
   onClose: () => void;
@@ -87,7 +90,7 @@ function facePhoto(frame: HTMLCanvasElement, points: V3[] | null, name: string):
   });
 }
 
-export default function NineGazeCamera({ order, takes, auto, voice, initial = {}, onDone, onClose }: Props) {
+export default function NineGazeCamera({ order, takes, auto, voice, lang = "en", initial = {}, onDone, onClose }: Props) {
   const [phase, setPhase] = useState<"capture" | "review">("capture");
   const [idx, setIdx] = useState(() => Math.max(0, order.findIndex((p) => (initial[p]?.length ?? 0) < takes)));
   const [shots, setShots] = useState<CameraPhotos>(initial);
@@ -119,19 +122,34 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
   const mirrored = facing === "user";
   idxRef.current = idx;
 
-  const say = useCallback((text: string) => { if (voice) void voiceRef.current?.say(text); }, [voice]);
+  // No installed voice for the language: show the text only (another language's voice would garble it).
+  const [noVoice, setNoVoice] = useState(false);
+  const say = useCallback((text: string) => { if (voice && !noVoice) void voiceRef.current?.say(text); }, [voice, noVoice]);
 
   useEffect(() => {
-    if (voice) { voiceRef.current = new ExamVoice(); voiceRef.current.unlock(); }
+    if (voice) {
+      voiceRef.current = new ExamVoice();
+      voiceRef.current.lang = SPEECH_LANG[lang];
+      voiceRef.current.unlock();
+    }
     return () => { voiceRef.current?.close(); voiceRef.current = null; };
-  }, [voice]);
+  }, [voice, lang]);
+
+  useEffect(() => {
+    if (!voice || lang === "en" || typeof window === "undefined" || !window.speechSynthesis) { setNoVoice(false); return; }
+    // Voices load asynchronously on some browsers.
+    const check = () => setNoVoice(!voiceFor(SPEECH_LANG[lang]));
+    check();
+    window.speechSynthesis.addEventListener("voiceschanged", check);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", check);
+  }, [voice, lang]);
 
   useEffect(() => {
     if (phase !== "capture" || !position) return;
-    const p = promptFor(position);
+    const p = promptIn(position, lang);
     say(`${p.title}. ${p.sub}.`);
     greenSince.current = null;
-  }, [phase, position, say]);
+  }, [phase, position, say, lang]);
 
   // ── Taking a photo ──────────────────────────────────────────────────────
 
@@ -140,8 +158,8 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
     const next = order.findIndex((p, i) => i > idxRef.current && open(p));
     const any = next >= 0 ? next : order.findIndex(open);
     if (any >= 0) setIdx(any);
-    else { setPhase("review"); say("All photos taken. Review them, then use them."); }
-  }, [order, takes, say]);
+    else { setPhase("review"); say(statusIn(lang).done); }
+  }, [order, takes, say, lang]);
 
   const take = useCallback(async (points: V3[] | null, pose: ExamHeadPose | null, eyes: Record<ExamEye, EyeGeometry> | null) => {
     const frame = frameRef.current;
@@ -431,7 +449,10 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
 
   // ── View ────────────────────────────────────────────────────────────────
 
-  const prompt = position ? promptFor(position) : null;
+  const prompt = position ? promptIn(position, lang) : null;
+  const english = position && lang !== "en" ? promptFor(position) : null;
+  const status = statusIn(lang);
+  const firstBadHint = (c: Check | undefined) => (c && position ? hintIn(c, position, lang) : null);
   const firstBad = live.checks.find((c) => !c.ok);
   const done = order.filter((p) => (shots[p]?.length ?? 0) >= takes).length;
   const gv = position ? GAZE_VECTOR[position] : undefined;
@@ -516,6 +537,8 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
                   <span className="mr-2 text-amber-300">{POSITION_ARROW[position]}</span>{prompt.title}
                 </p>
                 <p className="text-[12.5px] text-white/60 mt-0.5">{prompt.sub}</p>
+                {english && <p className="text-[11px] text-white/40 mt-0.5">{english.title} — {english.sub}</p>}
+                {noVoice && <p className="text-[11px] text-amber-300/80 mt-0.5">No {LANG_LABEL[lang]} voice on this device — text only.</p>}
               </div>
             )}
             <div className="flex flex-wrap gap-1.5">
@@ -526,7 +549,8 @@ export default function NineGazeCamera({ order, takes, auto, voice, initial = {}
               ))}
             </div>
             <p className={`text-[12.5px] min-h-[18px] ${firstBad ? "text-amber-300" : "text-teal-300"}`}>
-              {firstBad?.hint ?? (live.checks.length ? (auto ? "Hold still…" : "Ready — press the shutter") : "")}
+              {firstBadHint(firstBad) ?? (live.checks.length ? (auto ? status.hold : status.ready) : "")}
+              {firstBad && lang !== "en" && <span className="block text-[11px] text-white/40">{firstBad.hint}</span>}
             </p>
             <div className="flex items-center justify-between pt-1">
               <div className="w-16 h-12 rounded-md overflow-hidden bg-white/5 border border-white/10">
