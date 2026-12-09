@@ -59,8 +59,9 @@ export default function NineGazeReport({ result, patientName, patientAge, examDa
         <p className="text-[11.5px] text-ink-700 mt-0.5">{c.referral_text}</p>
         <p className="text-[15px] font-semibold mt-2">{c.positions_measured} of {c.positions_photographed ?? c.positions_total} gaze positions measured{c.protocol ? ` · ${c.protocol} protocol` : ""}</p>
         <p>{result.cells.filter(x => x.status === "OK").map(x => POSITION_LABEL[x.position]).join(" · ")}</p>
-        {result.positions.filter(o => o.flags.length && cells[o.position]?.status === "OK").map((o) =>
-          <p key={o.position}>{POSITION_LABEL[o.position]} · {o.flags.map(codeText).join(", ")}</p>)}
+        {result.positions.map((o) => ({ o, warn: o.flags.filter((f) => f !== "from_head_turn") }))
+          .filter(({ o, warn }) => warn.length && cells[o.position]?.status === "OK").map(({ o, warn }) =>
+          <p key={o.position}>{POSITION_LABEL[o.position]} · {warn.map(codeText).join(", ")}</p>)}
         <p>{c.muscles_read} of {c.muscles_total} muscle actions measured</p>
       </section>
       {primary && <details className="no-print my-3">
