@@ -93,7 +93,8 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
         <div className="max-w-6xl mx-auto px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[14px] font-semibold text-ink-900">Nine-gaze photo examination</p>
-            <p className="text-[11.5px] text-ink-400">Deviation in every gaze, eye movements, lids — every step shown · photos are not stored</p>
+            <p className="text-[11.5px] text-ink-400">Deviation in every gaze, eye movements, lids — every step shown · photos are not stored ·{" "}
+              <Link href="/gaze/demo" className="underline">demo reports</Link></p>
           </div>
           {result && (
             <div className="flex flex-wrap gap-2">

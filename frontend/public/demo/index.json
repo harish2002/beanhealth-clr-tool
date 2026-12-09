@@ -1,0 +1,61 @@
+{
+ "synthetic": true,
+ "cases": [
+  {
+   "id": "normal",
+   "title": "Straight eyes \u2014 nine gazes + cover photos",
+   "shows": "Nine-gaze grid, each eye's own kappa from the cover photos, no referral.",
+   "headline": "No deviation or pattern detected beyond measurement error",
+   "referral_tier": "NORMAL"
+  },
+  {
+   "id": "exotropia_before",
+   "title": "Left exotropia, comitant (before)",
+   "shows": "Same deviation in every gaze; deviating eye named; referral tier.",
+   "headline": "Refer to ophthalmology \u2014 exotropia",
+   "referral_tier": "ROUTINE"
+  },
+  {
+   "id": "exotropia_after",
+   "title": "Left exotropia (after)",
+   "shows": "Follow-up exam for the before / after comparison.",
+   "headline": "No deviation or pattern detected beyond measurement error",
+   "referral_tier": "NORMAL"
+  },
+  {
+   "id": "sixth_nerve",
+   "title": "Right abduction limit + face turn",
+   "shows": "Incomitant: larger in right gaze; right eye's abduction short; face turned right.",
+   "headline": "Refer to ophthalmology \u2014 esotropia; consistent with right lateral rectus \u2014 limited abduction",
+   "referral_tier": "ROUTINE"
+  },
+  {
+   "id": "superior_oblique",
+   "title": "Right hypertropia + head tilts",
+   "shows": "Vertical deviation larger in left / down-left gaze and on right head tilt.",
+   "headline": "Refer to ophthalmology \u2014 right hypertropia; consistent with right superior oblique weakness (3-step test)",
+   "referral_tier": "ROUTINE"
+  },
+  {
+   "id": "head_turns",
+   "title": "Five head directions",
+   "shows": "Head turns with the eyes on the light stand in for the gazes.",
+   "headline": "Refer to ophthalmology \u2014 exotropia",
+   "referral_tier": "ROUTINE"
+  },
+  {
+   "id": "lids_protrusion",
+   "title": "Eyelid closure + protrusion view",
+   "shows": "Right lids leave a gap on closing; right eye sits further forward (relative, LOW).",
+   "headline": "No deviation or pattern detected beyond measurement error",
+   "referral_tier": "NORMAL"
+  },
+  {
+   "id": "comparison",
+   "title": "Before / after (left exotropia)",
+   "shows": "Every value before and after, change \u00b1 error, beyond k \u00d7 error flagged.",
+   "headline": "9 of 24 values changed beyond 2 \u00d7 their error: Straight ahead \u2014 horizontal deviation +26.0 \u00b1 7.7 PD; Right gaze \u2014 horizontal deviation +26.0 \u00b1 8.9 PD; Left gaze \u2014 horizontal deviation +26.0 \u00b1 8.9 PD; Up gaze \u2014 horizontal deviation +26.0 \u00b1 8.9 PD\u2026.",
+   "referral_tier": ""
+  }
+ ]
+}

@@ -98,6 +98,14 @@ def _structures(f: Finding, kb: KnowledgeBase) -> List[SuspectedCause]:
                 label=f"{EYE_WORD[f.affected_eye].capitalize()} {m.name.lower()} weakness (3-step test)",
                 structure=f"{f.affected_eye}-{code}", nerve=m.nerve, eye=f.affected_eye,      # type: ignore[arg-type]
                 basis=[f.label, o.detail], confidence=f.confidence, status="SUPPORTED"))
+    if not out and f.rule_id == "parks_3_step" and f.muscle and "-" in f.muscle:
+        eye, code = f.muscle.split("-", 1)
+        m = kb.muscles.get(code) if hasattr(kb.muscles, "get") else None
+        if m is not None and eye in EYE_WORD:
+            out.append(SuspectedCause(
+                label=f"{EYE_WORD[eye].capitalize()} {m.name.lower()} weakness (3-step test)",
+                structure=f.muscle, nerve=m.nerve, eye=eye, basis=[f.label, f.wording],   # type: ignore[arg-type]
+                confidence=f.confidence, status="SUPPORTED"))
     return out
 
 

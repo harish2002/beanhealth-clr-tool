@@ -39,7 +39,6 @@ export default function NineGazeCompare({ snapshot }: { snapshot: NineExamSnapsh
     }
   }
 
-  const rows = cmp?.changes.filter((c) => c.change) ?? [];
   return (
     <section className="mt-6 rounded-2xl border border-ink-100 bg-white p-4 sm:p-5 no-print">
       <div className="flex flex-wrap items-center gap-2 justify-between">
@@ -57,7 +56,15 @@ export default function NineGazeCompare({ snapshot }: { snapshot: NineExamSnapsh
         </div>
       </div>
       {err && <p className="mt-3 text-[12.5px] text-red-700">{err}</p>}
-      {cmp && (
+      {cmp && <ComparisonTable cmp={cmp} />}
+    </section>
+  );
+}
+
+/** Every value both exams measured: before, after, change ± error. */
+export function ComparisonTable({ cmp }: { cmp: NineExamComparison }) {
+  const rows = cmp.changes.filter((c) => c.change);
+  return (
         <div className="mt-4">
           <p className="text-[13px] text-ink-900 font-semibold">{day(cmp.before_taken_at)} → {day(cmp.after_taken_at)}</p>
           <p className="text-[12.5px] text-ink-600 mb-2">{cmp.summary}</p>
@@ -85,7 +92,5 @@ export default function NineGazeCompare({ snapshot }: { snapshot: NineExamSnapsh
           </div>
           {cmp.notes.map((n) => <p key={n} className="mt-2 text-[11.5px] text-ink-400">{n}</p>)}
         </div>
-      )}
-    </section>
   );
 }

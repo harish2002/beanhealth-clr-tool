@@ -19,7 +19,7 @@ with the request; only measurements leave this function.
 from __future__ import annotations
 
 import hashlib
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -177,6 +177,28 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
         layout_note = ("Composite split into 9 tiles. The side columns moved opposite to the examiner's-view "
                        "layout, so the montage was read as the patient's view (left column = patient's left gaze).")
 
+    def pictures(pos: str, take: int, o: PhotoObservation) -> Optional[StepImages]:
+        return step_images(full[pos][take], o, traces[pos][take]) if with_images else None
+
+    return examine_observations(obs, kb, raw=raw, pictures=pictures, turned=turned, layout_note=layout_note)
+
+
+def examine_observations(obs: Dict[str, PhotoObservation], kb: Optional[KnowledgeBase] = None,
+                         raw: Optional[Dict[str, List[PhotoObservation]]] = None,
+                         pictures: Optional[Callable[[str, int, PhotoObservation], Optional[StepImages]]] = None,
+                         turned: Optional[Dict[str, str]] = None, layout_note: Optional[str] = None,
+                         taken_at: Optional[str] = None) -> PhotoExamResult:
+    """
+    The exam from per-position observations onward (label checks, measurement,
+    engine, classification). examine_photos reads the observations from photos;
+    a caller with observations already (exam.sim demo cases) starts here.
+    raw: every take per position (default: the one observation); pictures(pos,
+    take index, observation) → its step images.
+    """
+    kb = kb or load_kb()
+    pkb = PhotoKB(kb)
+    raw = raw if raw is not None else {pos: [o] for pos, o in obs.items()}
+    turned = turned or {}
     obs = apply_label_checks(obs, pkb)
     # Each uploaded photo is shown with the same checks, against the averaged primary.
     if "primary" in obs:
@@ -194,8 +216,8 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     order = [p for p in ALL_POSITIONS if p in obs]
     results = []
     for pos in order:
-        for img, o, trace in zip(full[pos], raw[pos], traces[pos]):
-            pics = step_images(img, o, trace) if with_images else None
+        for i, o in enumerate(raw[pos]):
+            pics = pictures(pos, i, o) if pictures is not None else None
             results.append(PhotoResult(observation=o, images=pics or StepImages()))
     ratio = pkb.ratio
     result = PhotoExamResult(
@@ -211,4 +233,4 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
                   "photo_measurement": PHOTO_MEASUREMENT_VERSION, "engine": ENGINE_VERSION,
                   "kb": kb.version, "kb_sha256": kb.sha256},
     )
-    return result.model_copy(update={"snapshot": snapshot(result)})
+    return result.model_copy(update={"snapshot": snapshot(result, taken_at)})
