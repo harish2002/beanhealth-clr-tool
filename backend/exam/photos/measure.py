@@ -959,8 +959,9 @@ def apply_label_checks(photos: Dict[str, PhotoObservation], kb: PhotoKB) -> Dict
         if o.eyes and primary is not None and primary.eyes and pos != "primary":
             change = head_change_deg(o, primary)                          # type: ignore[arg-type]
             # Tilt and head-posture photos move the head on purpose.
-            if change is not None and change > kb.head_still_deg and not pos.startswith("tilt") \
-                    and pos not in (POSTURE_POSITION, LIDS_CLOSED_POSITION):
+            # Head turns move the head on purpose (the eyes stay on the light).
+            if change is not None and change > kb.head_still_deg and not pos.startswith(("tilt", "head_turn")) \
+                    and pos not in (POSTURE_POSITION, LIDS_CLOSED_POSITION) and "from_head_turn" not in o.flags:
                 extra.append("head_moved")
         out[pos] = o.model_copy(update={"flags": list(dict.fromkeys([*o.flags, *extra]))}) if extra else o
     return out

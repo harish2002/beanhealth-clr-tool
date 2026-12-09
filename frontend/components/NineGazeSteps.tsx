@@ -75,6 +75,7 @@ function photoBadges(o: NinePhotoObservation) {
   return (
     <span className="flex flex-wrap gap-1">
       {bad.length === 0 && warn.length === 0 && <Badge tone="ok">measured</Badge>}
+      {o.flags.includes("from_head_turn") && <Badge tone="ok">head turn</Badge>}
       {bad.map((f) => <Badge key={f} tone="bad">{codeText(f)}</Badge>)}
       {warn.map((f) => <Badge key={f} tone="warn">{codeText(f)}</Badge>)}
     </span>

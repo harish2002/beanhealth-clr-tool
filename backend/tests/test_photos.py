@@ -920,3 +920,47 @@ class TestEyelidClosure:
         shut = LidAperture(upper=tuple((x, 0.5) for x in xs), lower=tuple((x, 0.0) for x in xs), canthi=canthi)
         assert lid_gap_ratio(open_) == pytest.approx(10.0 / 30.0, abs=0.01)
         assert lid_gap_ratio(shut) == 0.0                          # crossed contours count as closed
+
+
+# ─────────────────────────────────────────────────────────────
+# Five-direction head turns (eyes on the light, head turns)
+# ─────────────────────────────────────────────────────────────
+
+class TestHeadTurns:
+
+    def test_each_turn_stands_in_for_the_gaze_the_eyes_hold(self):
+        from exam.photos.models import HEAD_TURN_GAZE
+        assert HEAD_TURN_GAZE == {"head_turn_right": "left", "head_turn_left": "right",
+                                  "head_turn_up": "down", "head_turn_down": "up"}
+
+    def test_protocol_name(self):
+        from exam.photos.models import protocol_name
+        five = ["primary", "right", "left", "up", "down"]
+        assert protocol_name(five, ["right", "left", "up", "down"]) == "five-direction head-turn"
+        assert protocol_name(five, ["left"]) == "five-gaze, 1 by head turn"
+        assert protocol_name(five) == "five-gaze"
+
+    def test_turned_gaze_is_not_flagged_for_head_movement(self, kb, pkb):
+        obs = photos(pkb, ortho)
+        left = obs["left"].model_copy(update={"head_pose": HeadPose(yaw_deg=25.0, pitch_deg=0, roll_deg=0),
+                                             "flags": ["from_head_turn"]})
+        moved = obs["right"].model_copy(update={"head_pose": HeadPose(yaw_deg=-25.0, pitch_deg=0, roll_deg=0)})
+        out = apply_label_checks({**obs, "left": left, "right": moved}, pkb)
+        assert "head_moved" not in out["left"].flags
+        assert "head_moved" in out["right"].flags
+
+
+@pytest.mark.skipif(not TEST_IMAGE.exists(), reason="reference photo not available")
+def test_head_turn_photo_is_read_as_its_gaze(kb):
+    import numpy as np
+    from PIL import Image
+    from exam.photos import examine_photos
+    try:
+        img = np.asarray(Image.open(TEST_IMAGE).convert("RGB"))
+    except PermissionError:
+        pytest.skip("reference photo not readable here")
+    r = examine_photos({"primary": img, "head_turn_right": img[:, ::-1].copy()}, kb=kb, with_images=False)
+    by_pos = {p.position: p for p in r.positions}
+    assert "head_turn_right" not in by_pos and "left" in by_pos
+    assert "from_head_turn" in by_pos["left"].flags
+    assert "head_moved" not in by_pos["left"].flags

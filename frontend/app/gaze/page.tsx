@@ -131,7 +131,7 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
                     </button>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Protocol">
-                    {(["nine", "five", "custom"] as ProtocolId[]).map((id) => (
+                    {(["nine", "five", "headturn", "custom"] as ProtocolId[]).map((id) => (
                       <button key={id} type="button" role="radio" aria-checked={protocol === id} onClick={() => setProtocol(id)}
                               className={`rounded-full border px-3 py-1.5 text-[12.5px] ${protocol === id ? "border-clinical-600 bg-white text-clinical-700 font-semibold" : "border-ink-200 text-ink-600"}`}>
                         {PROTOCOL_LABEL[id]}

@@ -103,7 +103,7 @@ def _structures(f: Finding, kb: KnowledgeBase) -> List[SuspectedCause]:
 
 def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[MuscleAction], fix: FixingEye,
              kb: KnowledgeBase, draft_ids: Sequence[str],
-             photographed: Optional[Sequence[str]] = None) -> Classification:
+             photographed: Optional[Sequence[str]] = None, turned: Sequence[str] = ()) -> Classification:
     primary = m.grid.cells["primary"]                                     # type: ignore[index]
     h, v = primary.horizontal_pd, primary.vertical_pd
     dir_h = next(iter(_reported(engine, "direction_horizontal")), None)
@@ -214,7 +214,7 @@ def classify(m: ExamMeasurements, engine: EngineResult, actions: Sequence[Muscle
     measured = sum(1 for c in m.grid.cells.values() if c.status != "INSUFFICIENT_DATA")
     read = sum(1 for a in actions if a.state != "NOT_READ")
     shot = [p for p in (photographed if photographed is not None else m.grid.cells) if p in GAZE_POSITIONS]
-    protocol = protocol_name(shot)
+    protocol = protocol_name(shot, turned)
     patterns_note, suspected_note = _coverage_notes(engine, measured, total, read, len(actions),
                                                     len(shot), protocol)
 

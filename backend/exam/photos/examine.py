@@ -41,14 +41,14 @@ from exam.photos.measure import (
 )
 from exam.models import Measured
 from exam.photos.scale import rescale_to_primary
-from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, PhotoExamResult, PhotoObservation, PhotoResult,
+from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, HEAD_TURN_GAZE, PhotoExamResult, PhotoObservation, PhotoResult,
                                  StepImages)
 from utils.constants import FULL_RES_MAX_DIMENSION
 from utils.image_utils import downscale_if_needed
 
 # 1.2.0: every photo read at the straight-ahead mm scale (exam.photos.scale) —
 # the traced iris shrinks in eccentric gaze and inflated their mm readings.
-PHOTO_EXAM_VERSION = "1.7.0"   # 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
+PHOTO_EXAM_VERSION = "1.8.0"   # 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
 # Photos averaged per position at most (engineering limit: upload size and time).
 MAX_PHOTOS_PER_POSITION = 3
 
@@ -130,6 +130,12 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     too_many = sorted(pos for pos, imgs in photos.items() if len(imgs) > MAX_PHOTOS_PER_POSITION)
     if too_many:
         raise ValueError(f"at most {MAX_PHOTOS_PER_POSITION} photos per position; too many for {too_many}")
+    # A head turn stands in for the gaze the eyes hold in the orbit, unless that gaze was photographed too.
+    turned: Dict[str, str] = {}
+    for head, gaze in HEAD_TURN_GAZE.items():
+        if head in photos and gaze not in photos:
+            photos[gaze] = photos.pop(head)
+            turned[gaze] = head
     full = {pos: [downscale_if_needed(img, max_dim=FULL_RES_MAX_DIMENSION) for img in imgs]
             for pos, imgs in photos.items()}
 
@@ -150,6 +156,8 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
             o, t = extract_photo(img, pos, kb)
             raw[pos].append(o.model_copy(update={"take": i + 1}))
             traces[pos].append(t)
+    for gaze in turned:
+        raw[gaze] = [o.model_copy(update={"flags": [*o.flags, "from_head_turn"]}) for o in raw[gaze]]
     raw = rescale_to_primary(raw, float(kb.scalar("iris_diameter_mm").value))
     obs = {pos: fuse_takes(takes) for pos, takes in raw.items()}
 
@@ -174,7 +182,7 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     lids = eyelid_closure(obs, pkb)
     engine = evaluate(measurements, kb)
     drafts = draft_entries(engine, kb, MEASUREMENT_KB_IDS)
-    classification = classify(measurements, engine, actions, fix, kb, drafts, photographed=list(obs))
+    classification = classify(measurements, engine, actions, fix, kb, drafts, photographed=list(obs), turned=list(turned))
 
     order = [p for p in ALL_POSITIONS if p in obs]
     results = []

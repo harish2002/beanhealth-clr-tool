@@ -204,6 +204,10 @@ _PHOTO_FIELDS = {
     "cover_L": "left eye covered, the right eye looking at the light (measures the right eye's kappa)",
     "head_posture": "the patient's own head posture, looking at the light — taken before the head is straightened",
     "lids_closed": "both eyes gently closed, head facing the camera (measures any gap left between the lids)",
+    "head_turn_right": "eyes on the light, face turned to the patient's right (stands in for the left gaze)",
+    "head_turn_left": "eyes on the light, face turned to the patient's left (stands in for the right gaze)",
+    "head_turn_up": "eyes on the light, chin up (stands in for the down gaze)",
+    "head_turn_down": "eyes on the light, chin down (stands in for the up gaze)",
 }
 
 

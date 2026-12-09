@@ -27,7 +27,7 @@ export type V3 = [number, number, number];
 
 // ── Protocols ───────────────────────────────────────────────────────────────
 
-export type ProtocolId = "nine" | "five" | "custom";
+export type ProtocolId = "nine" | "five" | "headturn" | "custom";
 
 /** Primary first (every gaze is read against it), then the cardinal gazes, then the obliques. */
 export const NINE_ORDER: NineGazePosition[] = [
@@ -40,6 +40,9 @@ export const COVER_ORDER: NineGazePosition[] = ["cover_L", "cover_R"];
 export const POSTURE_ORDER: NineGazePosition[] = ["head_posture"];
 /** Eyes gently closed — taken last, after every open-eye photo. */
 export const LIDS_ORDER: NineGazePosition[] = ["lids_closed"];
+/** Five-direction head position: straight ahead, then the head turns with the eyes on the light. */
+export const HEAD_TURN_ORDER: NineGazePosition[] = ["head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down"];
+export const isHeadTurn = (p: NineGazePosition): boolean => p.startsWith("head_turn_");
 /** The covered eye of a cover position (null for every other position). */
 export const coveredEye = (p: NineGazePosition): ExamEye | null =>
   p === "cover_R" ? "R" : p === "cover_L" ? "L" : null;
@@ -47,6 +50,7 @@ export const coveredEye = (p: NineGazePosition): ExamEye | null =>
 export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
   nine: "Nine gaze positions",
   five: "Five gaze positions",
+  headturn: "Five head directions",
   custom: "Custom",
 };
 
@@ -58,6 +62,7 @@ export const PROTOCOL_LABEL: Record<ProtocolId, string> = {
 export function captureOrder(id: ProtocolId, tilts: boolean, custom: NineGazePosition[] = [],
                              covers = false, posture = false, lids = false): NineGazePosition[] {
   const base = id === "nine" ? NINE_ORDER : id === "five" ? FIVE_ORDER
+    : id === "headturn" ? ["primary" as NineGazePosition, ...HEAD_TURN_ORDER]
     : NINE_ORDER.filter((p) => p === "primary" || custom.includes(p));
   const withTilts = tilts || (id === "custom" && custom.some((p) => p.startsWith("tilt_")));
   const withCovers = covers || (id === "custom" && custom.some((p) => p.startsWith("cover_")));
@@ -83,6 +88,8 @@ export const VERTICAL_SHIFT_FACTOR = 0.6;
 export const MIN_TILT_DEG = 20;
 /** Head tilts: yaw within this of the primary photo's (a tilt, not a turn). */
 export const TILT_YAW_DEG = 10;
+/** Head turns: yaw (left / right) or pitch (up / down) at least this, the other axis within FACING_TOLERANCE_DEG. */
+export const MIN_TURN_DEG = 15;
 /** Every check green for this long before the photo is taken (ms). */
 export const HOLD_MS = 700;
 
@@ -200,6 +207,15 @@ export function frameChecks(position: NineGazePosition, f: FrameState, ref: Capt
     const ok = Math.abs(p.yaw_deg) <= FACING_TOLERANCE_DEG && Math.abs(p.pitch_deg) <= FACING_TOLERANCE_DEG;
     add("head", ok, Math.abs(p.yaw_deg) > Math.abs(p.pitch_deg)
       ? "Turn the head to face the camera" : "Level the chin with the camera");
+  } else if (isHeadTurn(position)) {
+    // + yaw = face toward the patient's right; + pitch = chin up.
+    const side = position === "head_turn_right" || position === "head_turn_left";
+    const want = position === "head_turn_right" || position === "head_turn_up" ? 1 : -1;
+    const turn = side ? p.yaw_deg : p.pitch_deg, other = side ? p.pitch_deg : p.yaw_deg;
+    const ok = turn * want >= MIN_TURN_DEG && Math.abs(other) <= FACING_TOLERANCE_DEG;
+    add("head", ok, Math.abs(other) > FACING_TOLERANCE_DEG ? (side ? "Keep the chin level" : "Keep the face toward the camera")
+      : side ? `Turn the face further to their ${want > 0 ? "right" : "left"} — eyes stay on the light`
+      : `Chin further ${want > 0 ? "up" : "down"} — eyes stay on the light`);
   } else if (position.startsWith("tilt_")) {
     const want = position === "tilt_right" ? 1 : -1;
     const yawOk = !ref || Math.abs(p.yaw_deg - ref.pose.yaw_deg) <= TILT_YAW_DEG;
@@ -251,6 +267,10 @@ export function promptFor(position: NineGazePosition): { title: string; sub: str
     case "cover_L": return { title: "Cover the LEFT eye", sub: "The right eye looks at the light" };
     case "cover_R": return { title: "Cover the RIGHT eye", sub: "The left eye looks at the light" };
     case "lids_closed": return { title: "Close both eyes gently", sub: "As if asleep — don't squeeze. Head facing the camera" };
+    case "head_turn_right": return { title: "Turn the face to their right", sub: "Eyes stay on the light" };
+    case "head_turn_left": return { title: "Turn the face to their left", sub: "Eyes stay on the light" };
+    case "head_turn_up": return { title: "Lift the chin", sub: "Eyes stay on the light" };
+    case "head_turn_down": return { title: "Lower the chin", sub: "Eyes stay on the light" };
     default: return { title: `Look ${words(position)}`, sub: "Head still — move the eyes only" };
   }
 }

@@ -139,3 +139,16 @@ test("eyelid closure is taken last, needs the head facing, and asks for no refle
   assert.equal(frameChecks("lids_closed", state(face(), pose(25, 0, 0)), null).find((c) => c.id === "head")?.ok, false);
   assert.equal(promptFor("lids_closed").title, "Close both eyes gently");
 });
+
+test("five-direction head turns: straight ahead then four turns, head must turn, eyes on the light", () => {
+  assert.deepEqual(captureOrder("headturn", false), ["primary", "head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down"]);
+  // Face turned 20° to the patient's right (+ yaw), chin level.
+  assert.equal(frameChecks("head_turn_right", state(face(), pose(20, 0, 0)), null).find((c) => c.id === "head")?.ok, true);
+  assert.equal(frameChecks("head_turn_right", state(face(), pose(-20, 0, 0)), null).find((c) => c.id === "head")?.ok, false);
+  assert.equal(frameChecks("head_turn_up", state(face(), pose(0, 18, 0)), null).find((c) => c.id === "head")?.ok, true);
+  assert.equal(frameChecks("head_turn_down", state(face(), pose(0, 5, 0)), null).find((c) => c.id === "head")?.ok, false);
+  // No gaze check (the eyes stay on the light); the reflex is checked in both eyes.
+  const c = frameChecks("head_turn_left", state(face(), pose(-20, 0, 0), { R: true, L: false }), null);
+  assert.ok(!c.some((x) => x.id === "gaze"));
+  assert.equal(c.find((x) => x.id === "reflex")?.ok, false);
+});

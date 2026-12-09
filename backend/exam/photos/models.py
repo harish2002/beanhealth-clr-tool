@@ -42,8 +42,15 @@ POSTURE_POSITION = "head_posture"
 # Eyelid closure: both eyes gently closed, head facing the camera. Lids only;
 # no iris or reflex is read.
 LIDS_CLOSED_POSITION = "lids_closed"
+# Five-direction head position: the eyes stay on the light while the head
+# turns, so the eyes rotate in the orbit opposite to the head. Each turn
+# stands in for the gaze the eyes then hold in the orbit (face turned to the
+# patient's right → eyes to their left in the orbit; chin up → eyes down).
+HEAD_TURN_POSITIONS: Tuple[str, ...] = ("head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down")
+HEAD_TURN_GAZE: Dict[str, str] = {"head_turn_right": "left", "head_turn_left": "right",
+                                  "head_turn_up": "down", "head_turn_down": "up"}
 ALL_POSITIONS: Tuple[str, ...] = (GAZE_POSITIONS + TILT_POSITIONS + COVER_POSITIONS
-                                  + (POSTURE_POSITION, LIDS_CLOSED_POSITION))
+                                  + (POSTURE_POSITION, LIDS_CLOSED_POSITION) + HEAD_TURN_POSITIONS)
 
 
 def reflex_eyes(position: str) -> Tuple[Eye, ...]:
@@ -56,14 +63,19 @@ def reflex_eyes(position: str) -> Tuple[Eye, ...]:
 FIVE_GAZE: Tuple[str, ...] = ("primary", "right", "left", "up", "down")
 
 
-def protocol_name(positions) -> str:
-    """The capture protocol the uploaded gaze photos amount to."""
+def protocol_name(positions, turned=()) -> str:
+    """The capture protocol the uploaded gaze photos amount to (turned: gazes that came from head turns)."""
     gaze = {p for p in positions if p in GAZE_POSITIONS}
+    turned = set(turned) & gaze
+    if gaze == set(FIVE_GAZE) and turned == set(FIVE_GAZE) - {"primary"}:
+        return "five-direction head-turn"
     if len(gaze) == len(GAZE_POSITIONS):
-        return "nine-gaze"
-    if gaze == set(FIVE_GAZE):
-        return "five-gaze"
-    return f"custom {len(gaze)}-gaze"
+        name = "nine-gaze"
+    elif gaze == set(FIVE_GAZE):
+        name = "five-gaze"
+    else:
+        name = f"custom {len(gaze)}-gaze"
+    return f"{name}, {len(turned)} by head turn" if turned else name
 
 
 # Unit direction each gaze asks of the eyes, as (right, up) in the patient's frame.
@@ -87,6 +99,7 @@ PhotoFlag = Literal[
     "pupil_not_found_R", "pupil_not_found_L",
     "duplicate_photo",            # the same image as an earlier photo of this position — not averaged again
     "iris_retraced_shared_size",  # the face mesh sized the irises unequally; both were retraced from their mean size
+    "from_head_turn",             # this gaze came from a head turn, the eyes kept on the light
 ]
 
 

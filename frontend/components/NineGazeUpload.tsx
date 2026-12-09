@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import GazeCrop from "./GazeCrop";
 import type { ExamGaze, NineGazePosition } from "@/lib/types";
-import { COVERS, EXAMINER_GRID, LIDS, POSITION_ARROW, POSITION_LABEL, POSTURE, TILTS } from "@/lib/nineGaze";
+import { COVERS, EXAMINER_GRID, HEAD_TURNS, LIDS, POSITION_ARROW, POSITION_LABEL, POSTURE, TILTS } from "@/lib/nineGaze";
 
 export const MAX_TAKES = 3;
 
@@ -189,6 +189,18 @@ export default function NineGazeUpload({ value, onChange }: {
         </p>
         <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-[640px]">
           {POSTURE.map((pos) => (
+            <Slot key={pos} position={pos} files={value.photos[pos] ?? []} onFiles={(f) => set(pos, f)} small />
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[12px] text-ink-500 mb-2">
+          Optional — five-direction head position: the eyes stay on the light while the head turns. Each turn stands
+          in for the gaze the eyes then hold (face to their right → their left gaze), when that gaze has no photo:
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 max-w-[860px]">
+          {HEAD_TURNS.map((pos) => (
             <Slot key={pos} position={pos} files={value.photos[pos] ?? []} onFiles={(f) => set(pos, f)} small />
           ))}
         </div>

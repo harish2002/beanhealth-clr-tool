@@ -32,7 +32,7 @@ import { ExamVoice, voiceFor } from "@/lib/examVoice";
 import { hintIn, LANG_LABEL, promptIn, SPEECH_LANG, statusIn, type GuideLang } from "@/lib/gazeLang";
 import { EXAMINER_GRID, POSITION_ARROW, POSITION_LABEL } from "@/lib/nineGaze";
 import {
-  COVER_ORDER, GAZE_VECTOR, HOLD_MS, LIDS_ORDER, POSTURE_ORDER, TILT_ORDER, allOk, coveredEye, eyeGeometry, eyeStrip, faceBox, frameChecks, promptFor,
+  COVER_ORDER, GAZE_VECTOR, HEAD_TURN_ORDER, HOLD_MS, LIDS_ORDER, POSTURE_ORDER, TILT_ORDER, allOk, coveredEye, eyeGeometry, eyeStrip, faceBox, frameChecks, promptFor,
 } from "@/lib/gazeCapture";
 import type { CaptureRef, Check, EyeGeometry, V3 } from "@/lib/gazeCapture";
 import type { ExamEye, ExamHeadPose, NineGazePosition } from "@/lib/types";
@@ -513,7 +513,7 @@ export default function NineGazeCamera({ order, takes, auto, voice, lang = "en",
                   );
                 })}
               </div>
-              {[POSTURE_ORDER, TILT_ORDER, COVER_ORDER, LIDS_ORDER].filter((g) => g.some((p) => order.includes(p))).map((group) => (
+              {[POSTURE_ORDER, HEAD_TURN_ORDER, TILT_ORDER, COVER_ORDER, LIDS_ORDER].filter((g) => g.some((p) => order.includes(p))).map((group) => (
                 <div key={group[0]} className="flex gap-1 mt-1 justify-center">
                   {group.map((p) => (
                     <button key={p} type="button" onClick={() => retake(p)} title={POSITION_LABEL[p]}
@@ -583,7 +583,7 @@ export default function NineGazeCamera({ order, takes, auto, voice, lang = "en",
           <div className="grid grid-cols-3 gap-1.5 max-w-xl mx-auto">
             {EXAMINER_GRID.flat().map((p) => <ReviewCell key={p} pos={p} shots={shots[p]} inOrder={order.includes(p)} onRetake={() => retake(p)} />)}
           </div>
-          {[POSTURE_ORDER, TILT_ORDER, COVER_ORDER, LIDS_ORDER].filter((g) => g.some((p) => order.includes(p))).map((group) => (
+          {[POSTURE_ORDER, HEAD_TURN_ORDER, TILT_ORDER, COVER_ORDER, LIDS_ORDER].filter((g) => g.some((p) => order.includes(p))).map((group) => (
             <div key={group[0]} className="grid grid-cols-2 gap-1.5 max-w-xl mx-auto mt-1.5">
               {group.map((p) => <ReviewCell key={p} pos={p} shots={shots[p]} inOrder onRetake={() => retake(p)} />)}
             </div>

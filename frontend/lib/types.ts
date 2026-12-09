@@ -521,7 +521,8 @@ export interface ExamResult {
 
 // cover_R / cover_L: one eye covered (named by the covered eye), the other looking at the light.
 // head_posture: the patient's own head posture, taken before the head is straightened.
-export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture" | "lids_closed";
+export type NineGazePosition = ExamGaze | "tilt_right" | "tilt_left" | "cover_R" | "cover_L" | "head_posture" | "lids_closed"
+  | "head_turn_right" | "head_turn_left" | "head_turn_up" | "head_turn_down";
 
 export interface NineMeasured extends ExamMeasured { shared?: Record<string, number> }
 

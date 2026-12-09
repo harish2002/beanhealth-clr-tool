@@ -33,6 +33,8 @@ export const COVERS: NineGazePosition[] = ["cover_L", "cover_R"];
 export const POSTURE: NineGazePosition[] = ["head_posture"];
 /** Both eyes gently closed: any gap left between the lids. */
 export const LIDS: NineGazePosition[] = ["lids_closed"];
+/** Five-direction head position: the eyes stay on the light while the head turns. */
+export const HEAD_TURNS: NineGazePosition[] = ["head_turn_right", "head_turn_left", "head_turn_up", "head_turn_down"];
 
 export const POSITION_LABEL: Record<NineGazePosition, string> = {
   primary:    "Straight ahead",
@@ -50,6 +52,10 @@ export const POSITION_LABEL: Record<NineGazePosition, string> = {
   cover_R:    "Right eye covered (left eye's kappa)",
   head_posture: "Own head posture (before straightening)",
   lids_closed:  "Eyes gently closed",
+  head_turn_right: "Face turned to their right",
+  head_turn_left:  "Face turned to their left",
+  head_turn_up:    "Chin up",
+  head_turn_down:  "Chin down",
 };
 
 /** Arrow showing where the eyes should point in the photo (examiner's view: their right = image left). */
@@ -58,6 +64,7 @@ export const POSITION_ARROW: Record<NineGazePosition, string> = {
   up_right: "↖", up_left: "↗", down_right: "↙", down_left: "↘",
   tilt_right: "⤾", tilt_left: "⤿",
   cover_L: "◐", cover_R: "◑", head_posture: "☺", lids_closed: "◡",
+  head_turn_right: "↶", head_turn_left: "↷", head_turn_up: "⤒", head_turn_down: "⤓",
 };
 
 export const EYE_WORD: Record<ExamEye, string> = { R: "Right", L: "Left" };
@@ -187,6 +194,7 @@ const CODE_TEXT: Record<string, string> = {
   ambiguous_reflex: "more than one bright spot could be the reflex",
   ambiguous_reflex_R: "right eye: more than one bright spot could be the reflex",
   duplicate_photo: "the same image as an earlier photo of this gaze: counted once, not averaged",
+  from_head_turn: "taken as a head turn with the eyes on the light: stands in for this gaze",
   iris_retraced_shared_size: "irises re-traced at one shared size (face mesh sized them unequally)",
   twin_light_reflex: "two lights: each reflex read as its pair's midpoint",
   ambiguous_reflex_L: "left eye: more than one bright spot could be the reflex",
