@@ -108,7 +108,7 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
           {focus.length > 0 && <section className="mb-5 rounded-xl border border-clinical-100 bg-clinical-50 p-4">
             <h2 className="font-semibold">Selected nerve review · {focus.map(id => "CN " + id).join(", ")}</h2>
             {result && <ul className="mt-2 grid gap-1 sm:grid-cols-2 text-sm">{result.muscle_actions.filter(action =>
-              focus.some(id => action.nerve.split(" ").slice(0,2).join(" ") === "CN " + id)
+              focus.some(id => new RegExp("\\bCN\\s*" + id + "\\b").test(action.nerve))
             ).map(action => <li key={action.muscle}>{action.muscle} · {action.name} · {action.state.toLowerCase().replace(/_/g," ")}</li>)}</ul>}
           </section>}
           {!result && (

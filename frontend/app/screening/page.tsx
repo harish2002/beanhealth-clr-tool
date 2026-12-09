@@ -13,11 +13,10 @@ export default function Screening() {
           ← Eye explorer
         </Link>
         <h1 className="font-display text-5xl mt-8 mb-4">
-          Cranial nerve screening
+          Nerve-focused eye-movement review
         </h1>
         <p className="text-ink-600">
-          Choose the nerves to review in the nine-gaze photo examination. The
-          full examination runs for every selection.
+          Choose the nerves whose muscles to list first in the nine-gaze photo examination. The full examination runs for every selection, and a clinician interprets the result.
         </p>
         <fieldset className="my-7 border border-ink-100 rounded-xl p-5">
           <legend className="px-2 font-semibold">Screening focus</legend>

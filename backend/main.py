@@ -240,7 +240,7 @@ async def analyse(
     # ── Load image ───────────────────────────────────────────
     img_rgb, full_img = await _load_image_full(image)
     logger.info(
-        f"[API] /analyse — patient='{patient_name}' age={patient_age} "
+        f"[API] /analyse — age={patient_age} "
         f"image={img_rgb.shape[1]}×{img_rgb.shape[0]}px"
     )
 
@@ -547,7 +547,7 @@ async def analyse_stream(
     # ── Device fingerprinting (Phase 1 calibration) ───────────
     device_model = parse_device_model(user_agent)
     logger.info(
-        f"[API] /analyse-stream — patient='{patient_name}' age={patient_age} "
+        f"[API] /analyse-stream — age={patient_age} "
         f"frames={len(images)} device='{device_model}'"
     )
 
@@ -730,7 +730,7 @@ async def analyse_test(
     img_rgb, full_img = await _load_image_full(image)
 
     logger.info(
-        f"[API] /analyse-test — patient='{patient_name}' age={patient_age} "
+        f"[API] /analyse-test — age={patient_age} "
         f"image={img_rgb.shape[1]}×{img_rgb.shape[0]}px (TEST MODE, no live torch)"
     )
 
