@@ -141,3 +141,28 @@ def test_every_value_carries_an_error(pkb, canthal):
     for g in res.gazes:
         if g.deviation_pd is not None:
             assert g.deviation_pd.error > 0 and math.isfinite(g.deviation_pd.value)
+
+
+def test_low_resolution_photo_carries_a_larger_error(pkb, canthal):
+    """The KB pixel error is in the photo's own pixels: a photo enlarged to the strip width is less precise."""
+    full = strip({"R": 0, "L": 10}, {"R": 1, "L": -8})
+    small = cv2.resize(full, (W // 3, H // 3), interpolation=cv2.INTER_AREA)
+    sharp, coarse = primary(read(full, pkb, canthal)), primary(read(small, pkb, canthal))
+    assert coarse.deviation_pd is not None and sharp.deviation_pd is not None
+    assert coarse.deviation_pd.error > 1.5 * sharp.deviation_pd.error
+
+
+def test_straight_eyes_looking_beside_the_light_are_not_called(pkb, canthal):
+    """IN02: irises centred, both reflexes shifted toward the image left (a look just beside the light).
+    With no iris evidence of a turned eye, the fixing-eye and population-kappa readings disagree, and
+    that spread is part of the error: no deviation is called."""
+    p = primary(read(strip({"R": 0, "L": 0}, {"R": -1, "L": -3}), pkb, canthal))
+    assert p.method == "reflex"
+    assert abs(p.deviation_pd.value) <= 2 * p.deviation_pd.error
+
+
+def test_iris_evidence_keeps_a_clear_turn_precise(pkb, canthal):
+    """A turned eye (iris covering a corner) names the fixing eye: no choice term is added."""
+    clear = primary(read(strip({"R": 0, "L": 27}, {"R": 1, "L": -8}), pkb, canthal))   # L iris in its outer corner
+    assert clear.deviation_pd.value < 0
+    assert abs(clear.deviation_pd.value) > 2 * clear.deviation_pd.error

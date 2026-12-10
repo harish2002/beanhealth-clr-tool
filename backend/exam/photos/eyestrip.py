@@ -49,7 +49,7 @@ from exam.photos.measure import PhotoKB, _pd_per_deg
 from exam.photos.models import (GAZE_DIRECTION, GAZE_POSITIONS, EyeStripEye, EyeStripGaze, EyeStripResult,
                                 PhotoObservation)
 
-EYESTRIP_VERSION = "1.0.0"
+EYESTRIP_VERSION = "1.2.0"   # 1.2.0: fixing-eye choice error without iris evidence; 1.1.0: reflex pixel error in photo pixels
 
 # Image processing (not clinical values).
 STRIP_WIDTH = 320              # px a strip is resampled to before the search
@@ -400,12 +400,23 @@ def read_eye_strips(photos: Mapping[str, np.ndarray], observations: Mapping[str,
         if by_iris or abs(reflex_nasal[fix] - pkb.kappa_pop_mm) <= pkb.kappa_max_mm:
             mm_px = pkb.iris_mm / (2 * r0)
             d = reflex_nasal[fix] - reflex_nasal[dev]
-            loc = 2 * pkb.landmark_px * mm_px                    # reflex and centre, both eyes
+            # reflex and centre, both eyes; KB pixel error is in the PHOTO's pixels — an enlarged strip
+            # (a small photo) spreads each photo pixel over `scale` strip pixels
+            loc = 2 * pkb.landmark_px * max(1.0, pst.scale) * mm_px
             # twin light: each midpoint can be off by half the eyes' pair-spacing difference
             loc = math.hypot(loc, math.sqrt(2) * 0.5 * twin_mismatch * pkb.iris_mm / 2)
             v = pkb.ratio * d
+            # Neither iris shows which eye is turned: the reflex nearer the usual kappa is only taken to
+            # fix. Reading it as that eye's kappa assumes the patient looks exactly at the light; a look
+            # just beside it moves both reflexes alike, which the population-kappa reading
+            # (2κ − n_R − n_L) cancels. Without iris evidence neither is preferred: half their spread
+            # is an error term (straight eyes looking slightly off the light read as a deviation).
+            choice = 0.0
+            if not by_iris:
+                v_pop = pkb.ratio * (2 * pkb.kappa_pop_mm - reflex_nasal["R"] - reflex_nasal["L"])
+                choice = abs(v - v_pop) / 2
             e = math.sqrt((pkb.ratio * loc) ** 2 + (pkb.ratio_sd * abs(d)) ** 2 + pkb.photo_pd ** 2
-                          + (pkb.ratio * pkb.kappa_sd_mm) ** 2)
+                          + (pkb.ratio * pkb.kappa_sd_mm) ** 2 + choice ** 2)
             deg = math.degrees(math.atan(v / 100))
             primary_deg = (deg, e / _pd_per_deg(deg), "reflex")
         else:
