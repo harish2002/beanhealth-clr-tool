@@ -191,8 +191,12 @@ entries:
       (doi:10.1155/2022/9840494) model the globe as 2.5 × the limbus radius instead.
     review_status: draft
     notes: >-
-      Converts an excursion in mm to degrees for display only (asin(mm / r)).
-      Duction fractions are ratios of excursions and do not use it.
+      Converts an excursion in mm to degrees (asin(mm / r)): for display in
+      method A, and for method B's iris-position readings
+      (exam.photos.eyestrip). Method B also uses it as a bound: an iris with
+      white on both sides that sits this far or farther from the middle of
+      its eye corners would be turned a right angle, so it is not taken as
+      an eye. Duction fractions are ratios of excursions and do not use it.
 
   - id: photo_lid_error_mm
     value: 0.5

@@ -14,20 +14,28 @@ Method B reads the eyes from the image itself:
   3. one iris size for every photo: the median of a free first pass, then
      each photo searched again within ±10 % of it (a camera distance change)
   4. eye corners: the two ends of the eye opening (white of the eye + iris);
-     a corner with no white beside the iris is hidden — the eye is turned
-     fully into it
+     a corner counts as seen when enough white shows beside the iris, and as
+     covered when no white at all does — the eye is turned fully into it. A
+     little white is neither: that corner is no reference and no evidence of
+     a turn. An iris with both corners seen but farther from their middle
+     than an eye can turn (the KB globe rotation radius) is not an eye.
   5. corneal reflex in the straight-ahead photo: the brightest small spot in
      the iris
 
 Readings
-  straight ahead   light reflex (photographic Hirschberg, fixing eye = the
-                   one nearer the usual kappa) — else iris position between
-                   the corners (anatomical, wide error)
+  straight ahead   light reflex (photographic Hirschberg). Fixing eye: the
+                   other one when an iris shows a turned eye — the reflexes
+                   must then show that turn, or nothing is read — else the
+                   one nearer the usual kappa. No usable reflex: iris
+                   position between the corners (anatomical, wide error)
   other gazes      straight-ahead deviation + the change in iris position
                    from the straight-ahead photo (the corners' anatomy cancels)
   side gazes       whether each iris covers the corner it moves toward (the
                    eye turned fully into it); white still showing is not
                    judged — the end of the white is not the corner of the eye
+
+A reading whose k × error band reaches a right angle either side is not read:
+no eye turns that far, so it says nothing about where the eyes point.
 
 Method B is shown beside method A and never feeds the rules engine or the
 referral: it is LOW confidence until validated. Every value carries its
@@ -49,7 +57,7 @@ from exam.photos.measure import PhotoKB, _pd_per_deg
 from exam.photos.models import (GAZE_DIRECTION, GAZE_POSITIONS, EyeStripEye, EyeStripGaze, EyeStripResult,
                                 PhotoObservation)
 
-EYESTRIP_VERSION = "1.2.0"   # 1.2.0: fixing-eye choice error without iris evidence; 1.1.0: reflex pixel error in photo pixels
+EYESTRIP_VERSION = "1.3.0"   # 1.3.0: covered corner = no white at all, reflexes must show the turn the iris shows, impossible iris positions and unbounded errors not read; 1.2.0: fixing-eye choice error without iris evidence; 1.1.0: reflex pixel error in photo pixels
 
 # Image processing (not clinical values).
 STRIP_WIDTH = 320              # px a strip is resampled to before the search
@@ -172,9 +180,21 @@ class _Eye:
     r: float
     xl: float               # opening ends (px, strip)
     xr: float
-    seen_l: bool            # white beside the iris on the image-left / image-right side
+    seen_l: bool            # enough white beside the iris on the image-left / image-right side to be a corner
     seen_r: bool
+    covered_l: bool = False  # no white at all beside the iris on that side: the iris covers that corner
+    covered_r: bool = False
     reflex: Optional[Tuple[float, float]] = None
+
+    @property
+    def turned_toward(self) -> int:
+        """+1 / −1: the iris covers the image-right / image-left corner while the other shows (the eye is
+        turned fully into that corner); 0: no such evidence."""
+        return 1 if (self.covered_r and self.seen_l) else -1 if (self.covered_l and self.seen_r) else 0
+
+    @property
+    def turned(self) -> bool:
+        return self.turned_toward != 0
 
 
 def _opening(sclera: np.ndarray, cx: float, cy: float, r: float, lo: float, hi: float) -> _Eye:
@@ -186,12 +206,14 @@ def _opening(sclera: np.ndarray, cx: float, cy: float, r: float, lo: float, hi: 
     _, lab, _, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(op, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
     k = lab[int(np.clip(round(cy), 0, H - 1)), int(np.clip(round(cx), 0, W - 1))]
     if k == 0:
-        return _Eye(cx, cy, r, cx - r, cx + r, False, False)
+        return _Eye(cx, cy, r, cx - r, cx + r, False, False, True, True)
     ox = np.nonzero(lab == k)[1]
     s = (sclera > 0) & (lab == k)
     need = CORNER_SCLERA * r * r
-    return _Eye(cx, cy, r, float(ox.min()), float(ox.max()),
-                bool(s[:, :max(int(cx - r), 0)].sum() > need), bool(s[:, int(cx + r) + 1:].sum() > need))
+    white_l, white_r = int(s[:, :max(int(cx - r), 0)].sum()), int(s[:, int(cx + r) + 1:].sum())
+    # A little white beside the iris (≤ need) is neither a corner to measure from nor a covered corner.
+    return _Eye(cx, cy, r, float(ox.min()), float(ox.max()), white_l > need, white_r > need,
+                white_l == 0, white_r == 0)
 
 
 def _reflex_spots(rgb: np.ndarray, cx: float, cy: float, r: float) -> List[Tuple[float, float, float]]:
@@ -278,7 +300,14 @@ def _strip(photo: np.ndarray, obs: Optional[PhotoObservation]) -> Optional[_Stri
     return _Strip(rgb, s, x0, y0)
 
 
-def _read_strip(st: _Strip, radii: np.ndarray, r_hint: float) -> Dict[str, Optional[_Eye]]:
+def _read_strip(st: _Strip, radii: np.ndarray, r_hint: float, max_offset_r: float) -> Dict[str, Optional[_Eye]]:
+    """
+    max_offset_r: the farthest an iris with white showing on both sides can sit from the middle of its
+    eye corners, in iris radii (KB globe rotation radius ÷ iris radius: its limbus centre would be turned
+    a right angle). Farther, the circle and opening found are not an eye — a dark patch beside a lettered
+    overlay or a page edge (XX16) — and that eye is not found. An iris covering a corner is not tested:
+    that end of its opening is the iris edge, not a corner, and a long eye turned fully can pass it.
+    """
     L, scl = _prepare(st.rgb)
     found = _two_irises(L, scl, radii, r_hint)
     out: Dict[str, Optional[_Eye]] = {"R": None, "L": None}
@@ -291,7 +320,9 @@ def _read_strip(st: _Strip, radii: np.ndarray, r_hint: float) -> Dict[str, Optio
         if q is None:
             continue
         cx, cy = _refine(L, q[1], q[2], q[3])
-        out[e] = _opening(scl, cx, cy, q[3], *bounds[e])
+        ev = _opening(scl, cx, cy, q[3], *bounds[e])
+        if not (ev.seen_l and ev.seen_r) or abs(ev.cx - (ev.xl + ev.xr) / 2) < max_offset_r * ev.r:
+            out[e] = ev
     return out
 
 
@@ -312,7 +343,18 @@ def _deg_err(mm: float, err_mm: float, pkb: PhotoKB) -> float:
     return math.degrees(err_mm / (pkb.rotation_radius_mm * c))
 
 
-def _pd(deg: float, err_deg: float) -> Measured:
+RIGHT_ANGLE_DEG = 90.0         # geometry, not a clinical value: PD = 100 tan θ has no value there
+
+UNBOUNDED = "the reading's error is too large to tell where the eyes point"
+
+
+def _pd(deg: float, err_deg: float, k: float) -> Optional[Measured]:
+    """
+    The deviation in PD, or None when the reading bounds nothing: its k × error band reaches a right
+    angle either side (no eye turns that far, and PD = 100 tan θ runs off to infinity there).
+    """
+    if not (math.isfinite(deg) and math.isfinite(err_deg)) or abs(deg) + k * err_deg >= RIGHT_ANGLE_DEG:
+        return None
     return Measured(value=round(100 * math.tan(math.radians(deg)), 1),
                     error=round(max(0.1, _pd_per_deg(deg) * err_deg), 1), confidence="LOW")
 
@@ -349,7 +391,9 @@ def read_eye_strips(photos: Mapping[str, np.ndarray], observations: Mapping[str,
         return not_read("no iris found in any photo")
     r0 = float(np.median(first))
     radii = np.arange(LOCK_RADII[0] * r0, LOCK_RADII[1] * r0 + 1e-6, 0.25)
-    eyes = {p: (_read_strip(st, radii, r0) if st is not None else {"R": None, "L": None}) for p, st in strips.items()}
+    max_offset_r = pkb.rotation_radius_mm / (pkb.iris_mm / 2)
+    eyes = {p: (_read_strip(st, radii, r0, max_offset_r) if st is not None else {"R": None, "L": None})
+            for p, st in strips.items()}
 
     k = pkb.k
     out: Dict[str, EyeStripGaze] = {}
@@ -381,18 +425,27 @@ def read_eye_strips(photos: Mapping[str, np.ndarray], observations: Mapping[str,
 
     primary_deg: Optional[Tuple[float, float, str]] = None      # (value, error, method)
     p_note: Optional[str] = None
+    contradicted = False          # iris evidence and reflexes disagree: no straight-ahead reading at all
     lp = lim_deg(prim)
     if len(reflex_nasal) == 2:
         # The fixing eye (its reflex is its kappa). By iris position first: an eye whose iris covers a
-        # corner straight ahead is the turned one; else the eye nearer the middle of its opening, when
-        # clearly so. Only then by the reflex nearer the usual kappa — a light off the camera axis moves
-        # both reflexes and can pick the wrong eye, which flips eso and exo.
-        tucked = {e: prim[e] is not None and not (prim[e].seen_l and prim[e].seen_r) for e in ("R", "L")}  # type: ignore[union-attr]
+        # corner straight ahead (no white at all beside it, white at the other corner) is the turned
+        # one, when the fellow's iris sits between two seen corners; else the eye nearer the middle of
+        # its opening, when clearly so. Only then by the reflex nearer the usual kappa — a light off the
+        # camera axis moves both reflexes and can pick the wrong eye, which flips eso and exo. A little
+        # white beside the iris is not evidence: in a shadowed nasal corner it read a straight eye as
+        # turned and the off-axis light as eso (XX01).
+        turned = {e: prim[e] is not None and prim[e].turned for e in ("R", "L")}  # type: ignore[union-attr]
+        between = {e: prim[e] is not None and prim[e].seen_l and prim[e].seen_r for e in ("R", "L")}  # type: ignore[union-attr]
         fix: Optional[str] = None
-        if tucked["R"] != tucked["L"]:
-            fix = "L" if tucked["R"] else "R"
+        expect = 0                    # the turn the iris evidence shows: +1 eso, −1 exo
+        t = "R" if turned["R"] and between["L"] else "L" if turned["L"] and between["R"] else None
+        if t is not None:             # one eye turned fully, the fellow's iris between two seen corners
+            fix = "L" if t == "R" else "R"
+            expect = int(_nasal(t)) * prim[t].turned_toward              # type: ignore[union-attr]
         elif lp is not None and abs(abs(lp[1]["R"]) - abs(lp[1]["L"])) > k * math.sqrt(2) * canthal_mm:
             fix = min(("R", "L"), key=lambda e: abs(lp[1][e]))
+            expect = 1 if lp[1]["L" if fix == "R" else "R"] > 0 else -1   # iris toward the nose: eso
         by_iris = fix is not None
         if fix is None:
             fix = min(reflex_nasal, key=lambda e: abs(reflex_nasal[e] - pkb.kappa_pop_mm))
@@ -417,15 +470,24 @@ def read_eye_strips(photos: Mapping[str, np.ndarray], observations: Mapping[str,
                 choice = abs(v - v_pop) / 2
             e = math.sqrt((pkb.ratio * loc) ** 2 + (pkb.ratio_sd * abs(d)) ** 2 + pkb.photo_pd ** 2
                           + (pkb.ratio * pkb.kappa_sd_mm) ** 2 + choice ** 2)
-            deg = math.degrees(math.atan(v / 100))
-            primary_deg = (deg, e / _pd_per_deg(deg), "reflex")
+            # Iris evidence names the turned eye AND its direction, and the reading skips the kappa check
+            # on its word: the reflexes must then show that turn beyond their error. When they do not
+            # (a reflex from the lid or the wrong highlight — IN13's exotropic left eye has reflexes that
+            # read eso), the two disagree and neither is read — not the iris position either.
+            if by_iris and not expect * v > k * e:
+                contradicted = True
+                p_note = (f"the light reflexes do not show the {'eso' if expect > 0 else 'exo'} turn the iris "
+                          f"position shows")
+            else:
+                deg = math.degrees(math.atan(v / 100))
+                primary_deg = (deg, e / _pd_per_deg(deg), "reflex")
         else:
             p_note = "no reflex near the usual position in either eye (light not at the camera?)"
     elif light == "ambiguous":
         p_note = "two reflex spots in one eye and one in the other: the light cannot be told"
     elif pst is not None and any(prim[e] is not None for e in ("R", "L")):
         p_note = "no corneal light reflex in " + ("either eye" if not reflex_nasal else "one eye")
-    if primary_deg is None and lp is not None:
+    if primary_deg is None and lp is not None and not contradicted:
         err = math.hypot(*(_deg_err(lp[1][e], canthal_mm, pkb) for e in ("R", "L")))
         primary_deg = (lp[0], err, "iris_position")
 
@@ -460,7 +522,9 @@ def read_eye_strips(photos: Mapping[str, np.ndarray], observations: Mapping[str,
                                            ("the right eye" if cell["R"] is None else "the left eye"))
         elif p == "primary":
             if primary_deg is not None:
-                dev, method = _pd(primary_deg[0], primary_deg[1]), primary_deg[2]
+                dev, method = _pd(primary_deg[0], primary_deg[1], k), primary_deg[2]
+                if dev is None:
+                    note, method = UNBOUNDED, None
             else:
                 note = p_note or "an iris covers an eye corner and there is no usable reflex"
         else:
@@ -470,11 +534,13 @@ def read_eye_strips(photos: Mapping[str, np.ndarray], observations: Mapping[str,
             elif primary_deg is not None and lp is not None:
                 # anchored: straight-ahead deviation + this photo's change in iris position (corner anatomy cancels)
                 ch = math.sqrt(sum(_deg_err(m[e], pkb.landmark_excursion_mm, pkb) ** 2 for m in (lg[1], lp[1]) for e in ("R", "L")))
-                dev = _pd(primary_deg[0] + lg[0] - lp[0], math.hypot(primary_deg[1], ch))
+                dev = _pd(primary_deg[0] + lg[0] - lp[0], math.hypot(primary_deg[1], ch), k)
                 method = "reflex_plus_iris_change" if primary_deg[2] == "reflex" else "iris_change"
             else:
                 err = math.hypot(*(_deg_err(lg[1][e], canthal_mm, pkb) for e in ("R", "L")))
-                dev, method = _pd(lg[0], err), "iris_position"
+                dev, method = _pd(lg[0], err, k), "iris_position"
+            if lg is not None and dev is None:
+                note, method = UNBOUNDED, None
         out[p] = EyeStripGaze(position=p, read=dev is not None, note=note, deviation_pd=dev, method=method,
                               eyes={e: eye_out(p, e, cell[e]) for e in ("R", "L")})
 
