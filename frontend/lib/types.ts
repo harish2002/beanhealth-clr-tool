@@ -781,6 +781,40 @@ export interface NineGazeResult {
   hirschberg_pd_per_mm: NineMeasured;
   limitations:          string[];
   versions:             Record<string, string>;
+  eye_strip?:           EyeStripResult | null;   // method B: the eyes read without a face model
+}
+
+/** Method B, one eye in one photo (photo pixels; R / L = the patient's eye). */
+export interface EyeStripEye {
+  found:            boolean;
+  iris_centre_px?:  XY | null;
+  iris_radius_px?:  number | null;
+  corners_px?:      [XY, XY] | null;
+  corner_hidden:    ("image_left" | "image_right")[];
+  nasal_mm?:        NineMeasured | null;
+  reflex_px?:       XY | null;
+  reflex_nasal_mm?: number | null;
+  reaches_corner?:  boolean | null;   // side gazes: true = the iris covers the corner it moves toward; null = not judged
+}
+
+export interface EyeStripGaze {
+  position:      ExamGaze;
+  read:          boolean;
+  note?:         string | null;
+  deviation_pd?: NineMeasured | null;   // horizontal, + eso / − exo
+  method?:       "reflex" | "iris_position" | "reflex_plus_iris_change" | "iris_change" | null;
+  eyes:          Partial<Record<ExamEye, EyeStripEye>>;
+}
+
+export interface EyeStripResult {
+  status:          "READ" | "NOT_READ";
+  reason?:         string | null;
+  summary:         string;
+  iris_radius_px?: number | null;
+  gazes:           EyeStripGaze[];
+  image?:          string | null;   // annotated grid, data URL
+  limitations:     string[];
+  version:         string;
 }
 
 // ─── UI state ────────────────────────────────────────────────────────────────

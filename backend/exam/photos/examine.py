@@ -29,6 +29,7 @@ from exam.kb.loader import KnowledgeBase
 from exam.photos.annotate import step_images
 from exam.photos.composite import MIRROR, mirror_labels, mirrored, split_composite
 from exam.photos.extract import PHOTO_EXTRACT_VERSION, PhotoTrace, extract_photo
+from exam.photos.eyestrip import read_eye_strips
 from exam.photos.fuse import fuse_takes
 from exam.photos.interpret import classify, draft_entries
 from exam.photos.measure import (
@@ -43,14 +44,14 @@ from exam.photos.measure import (
 from exam.models import Measured
 from exam.photos.scale import rescale_to_primary
 from exam.photos.compare import snapshot
-from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, HEAD_TURN_GAZE, PhotoExamResult, PhotoObservation, PhotoResult,
+from exam.photos.models import (ALL_POSITIONS, GAZE_DIRECTION, GAZE_POSITIONS, HEAD_TURN_GAZE, PhotoExamResult, PhotoObservation, PhotoResult,
                                  StepImages)
 from utils.constants import FULL_RES_MAX_DIMENSION
 from utils.image_utils import downscale_if_needed
 
 # 1.2.0: every photo read at the straight-ahead mm scale (exam.photos.scale) —
 # the traced iris shrinks in eccentric gaze and inflated their mm readings.
-PHOTO_EXAM_VERSION = "1.10.0"   # 1.10.0: exam snapshot for before / after comparison; 1.9.0: protrusion view; 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
+PHOTO_EXAM_VERSION = "1.11.0"   # 1.11.0: method B eye-strip reading beside method A; 1.10.0: exam snapshot for before / after comparison; 1.9.0: protrusion view; 1.8.0: five-direction head turns stand in for gazes; 1.7.0: eyelid-closure photo; 1.6.0: head posture photo; 1.5.0: cover photos (each eye's kappa)
 # Photos averaged per position at most (engineering limit: upload size and time).
 MAX_PHOTOS_PER_POSITION = 3
 
@@ -60,7 +61,7 @@ MEASUREMENT_KB_IDS = (
     "kappa_population_nasal_mm", "photo_excursion_error_mm", "photo_head_still_tolerance_deg",
     "photo_min_iris_radius_px", "photo_min_excursion_mm", "photo_lid_error_mm",
     "kappa_plausible_max_offset_mm", "photo_orbit_consistency_mm", "photo_landmark_excursion_error_mm",
-    "head_pose_excursion_error_deg",
+    "head_pose_excursion_error_deg", "photo_canthal_midpoint_error_mm",
 )
 
 KAPPA_ASSUMED = "Kappa is assumed equal in both eyes; a difference between them shifts every horizontal reading."
@@ -180,7 +181,11 @@ def examine_photos(images: Images, composite: Optional[np.ndarray] = None,
     def pictures(pos: str, take: int, o: PhotoObservation) -> Optional[StepImages]:
         return step_images(full[pos][take], o, traces[pos][take]) if with_images else None
 
-    return examine_observations(obs, kb, raw=raw, pictures=pictures, turned=turned, layout_note=layout_note)
+    result = examine_observations(obs, kb, raw=raw, pictures=pictures, turned=turned, layout_note=layout_note)
+    # Method B: the same gaze photos read from the eyes alone, always, shown beside method A.
+    strip = read_eye_strips({p: full[p][0] for p in GAZE_POSITIONS if p in full}, obs, pkb,
+                            float(kb.scalar("photo_canthal_midpoint_error_mm").value), with_image=with_images)
+    return result.model_copy(update={"eye_strip": strip})
 
 
 def examine_observations(obs: Dict[str, PhotoObservation], kb: Optional[KnowledgeBase] = None,

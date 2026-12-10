@@ -16,6 +16,7 @@ import { TopBar } from "@/components/ui/Chrome";
 import NineGazeUpload, { type NineGazeUploadValue } from "@/components/NineGazeUpload";
 import NineGazeSteps from "@/components/NineGazeSteps";
 import NineGazeReport from "@/components/NineGazeReport";
+import EyeStripCard from "@/components/EyeStripCard";
 import NineGazeCompare from "@/components/NineGazeCompare";
 import NineGazeCamera, { type CameraPhotos } from "@/components/NineGazeCamera";
 import { captureOrder, NINE_ORDER, PROTOCOL_LABEL, type ProtocolId } from "@/lib/gazeCapture";
@@ -215,6 +216,7 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
                             onDone={acceptCameraPhotos} onClose={() => setCamera(false)} />
           )}
 
+          {result && <EyeStripCard result={result} />}
           {result && view === "steps" && <NineGazeSteps result={result} />}
           {result && view === "report" && (
             <NineGazeReport result={result} patientName={name} patientAge={age} examDate={examDate} />

@@ -254,3 +254,19 @@ entries:
       landmarks because the iris edge could not be traced (lid shading,
       iris tucked into a corner, no reflex needed). Readings that use it are
       LOW confidence: they are shown but never refer.
+
+  - id: photo_canthal_midpoint_error_mm
+    value: 1.6
+    unit: mm
+    source: >-
+      BeanHealth engineering placeholder — the 2.3 mm left/right canthal asymmetry seen in straight
+      eyes in a 2026-12-05 test photo, split between the two eyes (2.3 / √2); not from a measured
+      population.
+    review_status: draft
+    notes: >-
+      Error of one eye's iris position measured from the midpoint of its own
+      eye corners in a single photo (method B, exam.photos.eyestrip), when no
+      light reflex is usable. It is mostly anatomy (the corners are not
+      symmetric about the visual axis), so it cancels in a change between two
+      photos (photo_excursion_error_mm applies there). Readings that use it
+      are LOW confidence: shown, never referred on.

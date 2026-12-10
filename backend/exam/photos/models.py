@@ -399,6 +399,40 @@ class ExamSnapshot(Strict):
     versions: Dict[str, str] = Field(default_factory=dict)
 
 
+class EyeStripEye(Strict):
+    """Method B, one eye in one photo (photo pixels; R / L = the patient's eye)."""
+    found: bool
+    iris_centre_px: Optional[Point] = None
+    iris_radius_px: Optional[float] = None
+    corners_px: Optional[Tuple[Point, Point]] = None      # ends of the eye opening (image-left, image-right)
+    corner_hidden: List[Literal["image_left", "image_right"]] = Field(default_factory=list)   # no white beside the iris
+    nasal_mm: Optional[Measured] = None                   # iris centre from the corners' midpoint, + toward the nose
+    reflex_px: Optional[Point] = None                     # straight-ahead photo only
+    reflex_nasal_mm: Optional[float] = None
+    reaches_corner: Optional[bool] = None                 # side gazes: True = the iris covers the corner it moves toward; None = not judged
+
+
+class EyeStripGaze(Strict):
+    position: str
+    read: bool
+    note: Optional[str] = None                            # why the deviation was not read
+    deviation_pd: Optional[Measured] = None               # horizontal, + eso / − exo
+    method: Optional[Literal["reflex", "iris_position", "reflex_plus_iris_change", "iris_change"]] = None
+    eyes: Dict[str, EyeStripEye] = Field(default_factory=dict)
+
+
+class EyeStripResult(Strict):
+    """Method B (exam.photos.eyestrip): the eyes read without a face model. Shown, never referred on."""
+    status: Literal["READ", "NOT_READ"]
+    reason: Optional[str] = None
+    summary: str
+    iris_radius_px: Optional[float] = None                # strip pixels, one size for every photo
+    gazes: List[EyeStripGaze] = Field(default_factory=list)
+    image: Optional[str] = None                           # annotated grid, data URL
+    limitations: List[str] = Field(default_factory=list)
+    version: str
+
+
 class PhotoExamResult(Strict):
     photos: List[PhotoResult]                 # every uploaded photo (several per position possible)
     positions: List[PhotoObservation] = Field(default_factory=list)   # averaged per position — what was measured
@@ -417,3 +451,4 @@ class PhotoExamResult(Strict):
     hirschberg_pd_per_mm: Measured
     limitations: List[str]
     versions: Dict[str, str]
+    eye_strip: Optional[EyeStripResult] = None   # method B, read beside method A
