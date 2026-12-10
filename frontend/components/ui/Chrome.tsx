@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 
 /**
  * Shared application chrome — brand mark, top bar, flow stepper, footer.
@@ -25,10 +26,7 @@ export function EyeGlyph({ className = "w-5 h-5" }: { className?: string }) {
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <Link href="/" className="flex items-center gap-2.5 group" aria-label="BeanHealth CLR — home">
-      <span className="w-9 h-9 rounded-[10px] bg-ink-900 flex items-center justify-center
-                       transition-transform duration-200 group-hover:scale-[1.04]">
-        <EyeGlyph className="w-[18px] h-[18px] text-white" />
-      </span>
+      <Image src="/icons/beanhealth-clr.svg" width={38} height={38} alt="" />
       {!compact && (
         <span className="leading-none">
           <span className="block text-[14px] font-semibold text-ink-900 tracking-[-0.01em] whitespace-nowrap">
@@ -128,9 +126,7 @@ export function SiteFooter({ showDevLink = false }: { showDevLink?: boolean }) {
                       flex flex-col md:flex-row gap-6 justify-between md:items-center">
 
         <div className="flex items-start gap-3">
-          <span className="w-8 h-8 rounded-lg bg-ink-900 flex items-center justify-center shrink-0">
-            <EyeGlyph className="w-4 h-4 text-white" />
-          </span>
+          <BrandMark compact />
           <div className="text-[12px] text-ink-500 leading-relaxed">
             <p className="font-semibold text-ink-800">BeanHealth Private Limited</p>
             <p className="text-ink-400">

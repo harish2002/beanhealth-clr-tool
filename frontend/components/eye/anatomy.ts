@@ -103,3 +103,5 @@ export const muscles: Muscle[] = [
     entry: [0.01, -1.08, 0.08],
   },
 ];
+
+export const plates = ["lateral", "medial", "superior", "inferior", "superior-oblique", "inferior-oblique"] as const;

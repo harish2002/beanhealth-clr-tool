@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { TopBar } from "@/components/ui/Chrome";
-import { muscles, nerves, type Nerve } from "@/components/eye/anatomy";
+import { plates, muscles, nerves, type Nerve } from "@/components/eye/anatomy";
 import Playback from "@/components/eye/Playback";
 import "./style.css";
 
@@ -12,14 +12,6 @@ const Orbit = dynamic(() => import("@/components/eye/Orbit"), {
   ssr: false,
   loading: () => <div className="orbit-canvas">Loading 3D model…</div>,
 });
-const plates = [
-  "lateral",
-  "medial",
-  "superior",
-  "inferior",
-  "superior-oblique",
-  "inferior-oblique",
-];
 export default function Explorer() {
   const [index, select] = useState(0),
     [rotate, setRotate] = useState(false);

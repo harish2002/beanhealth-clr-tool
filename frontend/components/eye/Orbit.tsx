@@ -1,8 +1,10 @@
 "use client";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { muscles } from "./anatomy";
+import { muscles, plates } from "./anatomy";
+import styles from "./Orbit.module.css";
 
 const v = (p: number[]) => new T.Vector3(...(p as [number, number, number]));
 const center = new T.Vector3(0, 0, -0.75);
@@ -247,6 +249,23 @@ export default function Orbit({
     );
     pulley.position.set(0.89, 0.93, 0.57);
     scene.add(pulley);
+    // Fit the full model inside the limiting dimension at any orbit angle.
+    const vertex = new T.Vector3();
+    let radiusSquared = 0;
+    scene.updateMatrixWorld(true);
+    scene.traverse((object) => {
+      if (!(object instanceof T.Mesh)) return;
+      const points = object.geometry.getAttribute("position");
+      for (let i = 0; i < points.count; i++) {
+        vertex.fromBufferAttribute(points, i).applyMatrix4(object.matrixWorld);
+        radiusSquared = Math.max(
+          radiusSquared,
+          vertex.distanceToSquared(center),
+        );
+      }
+    });
+    const paddedRadius = Math.sqrt(radiusSquared) * 1.12;
+    let distance = 1;
     let goal: T.Vector3 | null = null;
     const orient = (i: number) => {
       bodies.forEach((b, j) => {
@@ -255,13 +274,11 @@ export default function Orbit({
       });
       goal = v(muscles[i].camera)
         .add(new T.Vector3(0, 0, 0.75))
-        .normalize()
-        .multiplyScalar(6.4)
-        .add(center);
+        .normalize();
     };
     focus.current = orient;
     orient(selected.current);
-    cam.position.copy(goal!);
+    cam.position.copy(goal!).add(center);
     controls.update();
     controls.addEventListener("start", () => {
       goal = null;
@@ -289,32 +306,37 @@ export default function Orbit({
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointerup", up);
-    const resize = new ResizeObserver(() => {
-      cam.aspect = el.clientWidth / el.clientHeight;
-      cam.updateProjectionMatrix();
-      renderer.setSize(el.clientWidth, el.clientHeight);
-      cam.fov = T.MathUtils.radToDeg(
-        2 *
-          Math.atan(
-            Math.tan(T.MathUtils.degToRad(23) / 2) *
-              Math.max(1, 1.65 / cam.aspect),
-          ),
+    function fitCamera() {
+      const { clientWidth: width, clientHeight: height } = el;
+      if (!width || !height) return;
+      cam.aspect = width / height;
+      const verticalHalfAngle = T.MathUtils.degToRad(cam.fov / 2);
+      const horizontalHalfAngle = Math.atan(
+        Math.tan(verticalHalfAngle) * cam.aspect,
       );
+      distance =
+        paddedRadius /
+        Math.sin(Math.min(verticalHalfAngle, horizontalHalfAngle));
+      cam.position.sub(center).setLength(distance).add(center);
       cam.updateProjectionMatrix();
-    });
+      // The host owns the layout. Resize only the drawing buffer.
+      renderer.setSize(width, height, false);
+    }
+    fitCamera();
+    const resize = new ResizeObserver(fitCamera);
     resize.observe(el);
     let frame = 0;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     function draw() {
       if (goal) {
         const dir = cam.position.clone().sub(center).normalize(),
-          target = goal.clone().sub(center).normalize();
+          target = goal;
         const rot = new T.Quaternion().setFromUnitVectors(dir, target);
         dir.applyQuaternion(
           new T.Quaternion().slerp(rot, reduced.matches ? 1 : 0.095),
         );
-        cam.position.copy(dir.multiplyScalar(6.4).add(center));
-        if (cam.position.distanceTo(goal) < 0.008) goal = null;
+        cam.position.copy(dir).multiplyScalar(distance).add(center);
+        if (dir.distanceToSquared(target) < 0.00001) goal = null;
       }
       controls.update();
       renderer.render(scene, cam);
@@ -342,14 +364,22 @@ export default function Orbit({
   return (
     <div
       ref={host}
-      className="orbit-canvas"
-      aria-label={muscles[index].name + " in the right orbit. Drag to rotate."}
+      className={`orbit-canvas ${styles.host}`}
+      role="group"
+      aria-label={muscles[index].name + " in the right orbit"}
     >
       {lost && (
-        <p>
-          3D rendering requires WebGL. Select a muscle to explore its action and
-          motor supply below.
-        </p>
+        <>
+          <Image
+            fill
+            unoptimized
+            src={"/eye-atlas/" + plates[index] + ".jpg"}
+            alt={muscles[index].name + " highlighted in the atlas"}
+          />
+          <p className={styles.fallback} role="status">
+            3D is unavailable. Showing the atlas illustration.
+          </p>
+        </>
       )}
     </div>
   );

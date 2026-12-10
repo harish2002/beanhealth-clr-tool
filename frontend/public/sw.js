@@ -6,7 +6,7 @@
  * another origin and photo uploads are POSTs, so photos and results are never
  * stored here. /_verify (local test images) is never cached.
  */
-const VERSION = "bh-shell-v1";
+const VERSION = "bh-shell-v2";
 const PRECACHE = ["/", "/gaze", "/patient", "/offline.html", "/manifest.json",
                   "/icons/icon-192.png", "/icons/icon-512.png"];
 

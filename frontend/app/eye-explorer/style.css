@@ -126,21 +126,13 @@
 }
 .eye-stage {
   position: relative;
+  scroll-margin-top: 86px;
   height: clamp(310px, 34vw, 590px);
   isolation: isolate;
 }
 .atlas-plate {
   object-fit: contain;
   animation: plate-in 0.24s ease-out;
-}
-.orbit-canvas {
-  height: 100%;
-  width: 100%;
-}
-.orbit-canvas canvas {
-  display: block;
-  cursor: grab;
-  touch-action: none;
 }
 @keyframes plate-in {
   from {
@@ -235,6 +227,16 @@
   .eye-detail {
     flex-wrap: wrap;
   }
+  .eye-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eye-sidebar {
+    padding: 0;
+    border: 0;
+  }
+  .eye-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .eye-sidebar h1 {
     font-size: 54px;
   }
@@ -252,20 +254,13 @@
     font-size: 12px;
   }
   .eye-card {
-    display: flex;
-    flex-direction: column;
     gap: 16px;
-  }
-  .eye-sidebar {
-    padding: 0;
-    border: 0;
   }
   .eye-sidebar h1 {
     font-size: clamp(40px, 9vw, 56px);
     margin-bottom: 17px;
   }
   .eye-options {
-    grid-template-columns: 1fr 1fr;
     gap: 5px;
   }
   .eye-option {
@@ -281,7 +276,7 @@
     height: 11px;
   }
   .eye-stage {
-    height: clamp(220px, 65vw, 360px);
+    height: clamp(220px, 74vw, 360px);
   }
   .eye-detail {
     margin-top: 4px;
@@ -290,6 +285,19 @@
     white-space: nowrap;
   }
   .atlas-toolbar {
-    font-size: 10px;
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .view-switch button {
+    min-height: 40px;
+  }
+  .eye-tabs button {
+    min-height: 44px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 550px) {
+  .eye-stage {
+    height: clamp(150px, calc(100svh - 145px), 320px);
   }
 }
