@@ -216,11 +216,13 @@ export default function GazePage({searchParams}: {searchParams: {focus?: string 
                             onDone={acceptCameraPhotos} onClose={() => setCamera(false)} />
           )}
 
-          {result && <EyeStripCard result={result} />}
+          {result && view === "steps" && <EyeStripCard result={result} />}
           {result && view === "steps" && <NineGazeSteps result={result} />}
           {result && view === "report" && (
             <NineGazeReport result={result} patientName={name} patientAge={age} examDate={examDate} />
           )}
+          {/* The printed report opens with its own header; method B's second reading follows it. */}
+          {result && view === "report" && <div className="mt-6"><EyeStripCard result={result} /></div>}
           {result?.snapshot && <NineGazeCompare snapshot={result.snapshot} />}
         </div>
       </main>
