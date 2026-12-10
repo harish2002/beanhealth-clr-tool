@@ -1062,3 +1062,24 @@ def test_compare_endpoint_stores_nothing_and_returns_changes():
     assert c["beyond_error"] and c["change"]["value"] == pytest.approx(-18.0)
     bad = TestClient(app).post("/exam/photos/compare", json={"before": {"kind": "other"}, "after": snap(1.0)})
     assert bad.status_code == 422
+
+
+def test_a_muscle_ratio_outside_the_band_is_never_normal(pkb: PhotoKB):
+    """A wide error that reaches 1.0 does not make a short movement normal (XX20: 0.38 ± 0.36 was NORMAL)."""
+    from exam.photos.measure import muscle_actions
+    from exam.photos.models import EyeExcursion, GazeExcursion
+
+    def gaze(r_down: float, l_down: float, error_mm: float) -> Dict[str, GazeExcursion]:
+        eyes = {"R": EyeExcursion(right_mm=-1.0, up_mm=-r_down, along_mm=0.0, degrees=0.0),
+                "L": EyeExcursion(right_mm=-1.0, up_mm=-l_down, along_mm=0.0, degrees=0.0)}
+        return {"down_left": GazeExcursion(position="down_left", status="OK", eyes=eyes,
+                                           source="iris_edge", error_mm=error_mm)}
+
+    def row(ex: Dict[str, GazeExcursion]):
+        return next(m for m in muscle_actions(ex, pkb) if m.muscle == "R-SO")
+
+    wide = row(gaze(0.9, 2.36, 0.75))                  # ratio ≈ 0.38, error ≈ 0.34
+    assert wide.ratio.value < pkb.limit
+    assert wide.state == "INCONCLUSIVE" and "within 0.75" not in wide.detail
+    assert row(gaze(2.3, 2.36, 0.05)).state == "NORMAL"
+    assert row(gaze(0.9, 2.36, 0.05)).state == "UNDERACTING"

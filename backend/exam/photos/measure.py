@@ -933,7 +933,9 @@ def muscle_actions(excursions: Dict[str, GazeExcursion], kb: PhotoKB) -> List[Mu
                 state, word = "UNDERACTING", f"below {lo:.2f}"
             elif r.value > hi and (r.value - hi) > kb.k * r.error:
                 state, word = "OVERACTING", f"above {hi:.2f}"
-            elif abs(r.value - 1.0) <= kb.k * r.error or lo <= r.value <= hi:
+            elif lo <= r.value <= hi:
+                # Only a ratio inside the band is normal. A ratio outside it whose error also reaches 1.0
+                # is still undecided: it cannot tell a weak muscle from a normal one.
                 state, word = "NORMAL", f"within {lo:.2f}–{hi:.2f}"
             else:
                 state, word = "INCONCLUSIVE", "beyond the limit but within k × error"
